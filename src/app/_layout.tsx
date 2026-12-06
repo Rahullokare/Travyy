@@ -27,15 +27,17 @@ import { queryClient } from '@/shared/query/queryClient';
 import { AppThemeProvider, FONT_FAMILY, headerTitleFont, useTheme } from '@/shared/theme';
 import { AnimatedSplash } from '@/shared/ui/AnimatedSplash';
 import { Button, EmptyState, IconButton, Screen } from '@/shared/ui';
+import { authEnabled, useSession } from '@/features/auth/session';
 import { hydration, useAppStore } from '@/store';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
+  const appearance = useAppStore((s) => s.appearance);
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
-        <AppThemeProvider>
+        <AppThemeProvider preference={appearance}>
           <RootNavigator />
         </AppThemeProvider>
       </QueryClientProvider>
@@ -62,6 +64,9 @@ function RootNavigator() {
   const theme = useTheme();
   const hydrated = useSyncExternalStore(hydration.subscribe, hydration.isHydrated, hydration.isHydrated);
   const onboarded = useAppStore((s) => s.onboarded);
+  // Travyy needs an account: the app opens once signed in (a build without Supabase has none).
+  const session = useSession();
+  const signedIn = !authEnabled || !!session;
   // A font that fails to load falls back to the system font rather than blocking the app.
   const [fontsLoaded, fontError] = useFonts({
     [FONT_FAMILY[400]]: PlusJakartaSans_400Regular,
@@ -70,7 +75,8 @@ function RootNavigator() {
     [FONT_FAMILY[700]]: PlusJakartaSans_700Bold,
     [FONT_FAMILY[800]]: PlusJakartaSans_800ExtraBold,
   });
-  const ready = hydrated && (fontsLoaded || !!fontError);
+  // Wait for the saved session too, so a signed-in person never sees the sign-in step flash.
+  const ready = hydrated && (fontsLoaded || !!fontError) && session !== undefined;
   // Phones get the animated intro after the native splash; the web has no native splash to follow.
   const [intro, setIntro] = useState(Platform.OS !== 'web');
   useWarmUpApi();
@@ -131,7 +137,7 @@ function RootNavigator() {
           contentStyle: { backgroundColor: theme.colors.background },
         }}
       >
-        <Stack.Protected guard={onboarded}>
+        <Stack.Protected guard={onboarded && signedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="add" options={modal('Save a spot')} />
           <Stack.Screen
@@ -142,8 +148,8 @@ function RootNavigator() {
               animation: Platform.OS === 'android' ? 'slide_from_bottom' : 'default',
             }}
           />
-          <Stack.Screen name="sign-in" options={modal('')} />
           <Stack.Screen name="profile" options={{ title: 'You' }} />
+          <Stack.Screen name="edit-profile" options={modal('Edit profile')} />
           <Stack.Screen
             name="new"
             options={{
@@ -167,15 +173,20 @@ function RootNavigator() {
           <Stack.Screen name="vaults/[id]/edit" options={modal('Edit vault')} />
           <Stack.Screen name="vaults/[id]/add" options={modal('Add spots')} />
           <Stack.Screen name="vaults/[id]/share" options={modal('Share')} />
+          <Stack.Screen name="vaults/[id]/people" options={modal('People')} />
           <Stack.Screen name="trip/new" options={modal('Plan a trip')} />
           <Stack.Screen name="trip/[id]" options={{ title: '' }} />
           <Stack.Screen name="trip/[id]/expense" options={modal('')} />
           <Stack.Screen name="trip/[id]/people" options={modal('')} />
           <Stack.Screen name="trip/[id]/payment" options={modal('')} />
         </Stack.Protected>
-        <Stack.Protected guard={!onboarded}>
+        <Stack.Protected guard={!onboarded || !signedIn}>
           <Stack.Screen name="onboarding" options={{ headerShown: false, animation: 'fade' }} />
         </Stack.Protected>
+        {/* Signing in from an invite link opened signed out: open whatever the state. */}
+        <Stack.Screen name="sign-in" options={modal('')} />
+        {/* The privacy policy: linked from sign-in, Profile and the app stores, so open in any state. */}
+        <Stack.Screen name="privacy" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         {/* Share-extension landing route: reachable before onboarding so first-launch shares aren't lost. */}
         <Stack.Screen name="expo-sharing" options={{ headerShown: false, animation: 'none' }} />
         {/* A trip shared as a link: the first thing a friend sees, so it's open before onboarding too. */}
@@ -184,6 +195,8 @@ function RootNavigator() {
         <Stack.Screen name="shared-vault" options={{ headerShown: false }} />
         {/* An invite to build a vault together: a friend's first screen, so also open before onboarding. */}
         <Stack.Screen name="join-vault" options={{ headerShown: false }} />
+        {/* Someone's profile, /@username: what a profile link opens, so also open before onboarding. */}
+        <Stack.Screen name="[handle]" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         {/* Where Google sign-in comes back to: it can arrive before the rest of the app is ready. */}
         <Stack.Screen name="auth-callback" options={{ headerShown: false, animation: 'none' }} />
       </Stack>

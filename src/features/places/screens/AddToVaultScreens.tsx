@@ -12,7 +12,7 @@ import { CATEGORY_META } from '../categories';
 import { SearchField } from '../components/SearchField';
 import { Monogram } from '../components/VaultCard';
 import { plural, searchSaves } from '../vault';
-import { DEFAULT_VAULT_EMOJI, placesInVault } from '../vaults';
+import { DEFAULT_VAULT_EMOJI, editableVaults, placesInVault } from '../vaults';
 
 /** A row you tick: a check on the left, what it is, and a line of detail. */
 function CheckRow({
@@ -70,7 +70,9 @@ function CheckRow({
 export function VaultPickerScreen({ placeId }: { placeId: string }) {
   const styles = useStyles();
   const { dark } = useTheme();
-  const vaults = useAppStore((s) => s.vaults);
+  const allVaults = useAppStore((s) => s.vaults);
+  const shared = useAppStore((s) => s.shared);
+  const vaults = useMemo(() => editableVaults(allVaults, shared), [allVaults, shared]);
   const places = useAppStore((s) => s.places);
   const addToVault = useAppStore((s) => s.addToVault);
   const removeFromVault = useAppStore((s) => s.removeFromVault);

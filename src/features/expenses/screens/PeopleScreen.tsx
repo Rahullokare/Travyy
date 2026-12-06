@@ -20,7 +20,7 @@ import {
   Text,
   TextField,
 } from '@/shared/ui';
-import { useLedgerStore } from '@/store';
+import { useAppStore, useLedgerStore } from '@/store';
 import { memberInUse } from '../ledger';
 import { closeForm } from '../navigation';
 
@@ -29,12 +29,15 @@ export function PeopleScreen({ tripId, placeId }: { tripId: string; placeId?: st
   const styles = useStyles();
   const ledger = useLedgerStore((s) => s.ledgers[tripId]);
   const saveSetup = useLedgerStore((s) => s.saveSetup);
-  const knownName = useLedgerStore(
+  const setDisplayName = useAppStore((s) => s.setDisplayName);
+  const profileName = useAppStore((s) => s.profile.name);
+  const tripName = useLedgerStore(
     (s) =>
       Object.values(s.ledgers)
         .flatMap((l) => l.members)
         .find((m) => m.isSelf)?.name,
   );
+  const knownName = profileName ?? tripName;
 
   const [currency, setCurrency] = useState(ledger?.currency ?? defaultCurrency());
   const [people, setPeople] = useState<Member[]>(
@@ -76,6 +79,9 @@ export function PeopleScreen({ tripId, placeId }: { tripId: string; placeId?: st
 
   const save = () => {
     saveSetup(tripId, { currency, members: final });
+    // What you call yourself here is who you are on trips you share.
+    const self = final.find((m) => m.isSelf)?.name;
+    if (self) setDisplayName(self);
     haptics.success();
     if (ledger) {
       closeForm(tripId);

@@ -1,12 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORIES, CATEGORY_META } from '@/features/places/categories';
-import { DEFAULT_VAULT_EMOJI } from '@/features/places/vaults';
+import { DEFAULT_VAULT_EMOJI, editableVaults } from '@/features/places/vaults';
 import { currentEntitlements } from '@/features/paywall/entitlements';
 import type { Candidate } from '@/domain/models';
 import { env } from '@/shared/config/env';
@@ -220,7 +220,9 @@ function Review({ result, onRestart }: { result: ExtractionResult; onRestart: ()
   const { dark } = useTheme();
   const insets = useSafeAreaInsets();
   const addPlaces = useAppStore((s) => s.addPlaces);
-  const vaults = useAppStore((s) => s.vaults);
+  const allVaults = useAppStore((s) => s.vaults);
+  const shared = useAppStore((s) => s.shared);
+  const vaults = useMemo(() => editableVaults(allVaults, shared), [allVaults, shared]);
   /** Where the saves also go: a vault's id, NEW_VAULT, or nowhere but the saves. */
   const [target, setTarget] = useState<string>();
   const [newVaultName, setNewVaultName] = useState('');

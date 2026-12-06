@@ -1,0 +1,35 @@
+# Netlify: the Travyy web app, and the page shared trip and vault links open.
+# Deploy from this folder with `npx netlify-cli deploy --build --prod`, or connect the repo in
+# the Netlify dashboard (base directory: Travyy). See docs/DEPLOY_WEB.md.
+
+[build]
+  command = "npm run build:web"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  APP_VARIANT = "production"
+
+# The app is a single page (`web.output: 'single'`): every path, /join-vault and /shared-vault
+# included, is drawn by index.html. Real files (scripts, icons, .well-known) are served first.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Apple reads this file to let https links open the installed app. It has no extension, so say
+# it's JSON. (Add it under public/.well-known/ once the app's Team ID is known.)
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+[[headers]]
+  for = "/.well-known/*"
+  [headers.values]
+    Access-Control-Allow-Origin = "*"

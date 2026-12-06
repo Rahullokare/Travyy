@@ -14,8 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useImperativeHandle, useMemo, useRef, type ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { LatLng } from '@/domain/models';
-import { env } from '@/shared/config/env';
 import { FONT_FAMILY, useTheme } from '@/shared/theme';
+import { mapStyleFor } from './mapStyle';
 import type { MapProps } from './types';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -91,7 +91,7 @@ export function MapLibreNative({
     <MapLibreMap
       ref={mapRef}
       style={[styles.fill, style]}
-      mapStyle={dark ? env.mapStyleUrlDark : env.mapStyleUrl}
+      mapStyle={mapStyleFor(dark)}
       dragPan={interactive}
       touchZoom={interactive}
       doubleTapZoom={interactive}
