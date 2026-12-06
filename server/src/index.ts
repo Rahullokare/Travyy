@@ -2,8 +2,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { z } from 'zod';
 import { AiBusyError, configuredExtractors, extractFromPost } from './extract.ts';
 import { isTrustedMediaHost, youtubeWatchUrl } from './media.ts';
+import { accountDeletionEnabled, deleteAccount } from './account.ts';
 import { userIdFrom } from './auth.ts';
 import { fetchCaption, geocodePlace } from './sources.ts';
+import { recordAiImport, usageEnabled } from './usage.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_BODY_BYTES = 32 * 1024;
@@ -179,10 +181,13 @@ async function handleExtract(req: IncomingMessage, res: ServerResponse) {
         address: hit?.address,
       });
     }
+    // The app counts an AI answer as an import, found places or not; so does the account's total.
+    const imports = userId ? await recordAiImport(userId) : undefined;
     log('info', 'extract', {
       provider,
       media,
       signedIn: !!userId,
+      ...(usageEnabled() && userId ? { counted: imports !== undefined } : {}),
       found: places.length,
       located: places.filter((p) => p.lat).length,
       ms: Date.now() - started,
@@ -200,6 +205,23 @@ async function handleExtract(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+/** Deletes the signed-in caller's account and everything of theirs. Only ever their own. */
+async function handleDeleteAccount(req: IncomingMessage, res: ServerResponse) {
+  const userId = await userIdFrom(req.headers.authorization);
+  if (!userId) return send(req, res, 401, { error: 'Sign in to delete your account.' });
+  if (rateLimited(`user:${userId}`))
+    return send(req, res, 429, { error: 'Too many requests, try again later.' });
+  if (!accountDeletionEnabled())
+    return send(req, res, 503, { error: 'Account deletion is not configured on this server' });
+  const result = await deleteAccount(userId);
+  if (!result.ok) {
+    log('error', 'account_delete_failed', { step: result.step, status: result.status });
+    return send(req, res, 502, { error: 'Could not delete the account. Try again.' });
+  }
+  log('info', 'account_deleted');
+  return send(req, res, 200, { ok: true });
+}
+
 const server = createServer((req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, corsHeaders(req));
@@ -208,6 +230,7 @@ const server = createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') return send(req, res, 200, { ok: true, ai: AI_ENABLED });
   if (req.method === 'POST' && req.url === '/extract') return void handleExtract(req, res);
   if (req.method === 'POST' && req.url === '/caption') return void handleCaption(req, res);
+  if (req.method === 'POST' && req.url === '/account/delete') return void handleDeleteAccount(req, res);
   return send(req, res, 404, { error: 'not found' });
 });
 
