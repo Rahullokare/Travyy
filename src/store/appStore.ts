@@ -14,6 +14,7 @@ import {
 } from '@/domain/models';
 import { planTrip } from '@/features/trips/planner';
 import { newId } from '@/shared/lib/id';
+import { followOtherTabs } from './followOtherTabs';
 import { keepValid } from './keepValid';
 import { useLedgerStore } from './ledgerStore';
 
@@ -45,7 +46,51 @@ export interface AppState {
   vaultSync: VaultSyncState;
   /** Vaults shared with friends, by vault id. See features/sync/syncSharedVaults.ts. */
   shared: Record<string, SharedVault>;
+  /** The same bookkeeping for trips and their plans. Their costs are queued in the ledger store. */
+  tripSync: VaultSyncState;
+  /** The person's own name, as friends see it on shared trips. Backed up to `profiles`. */
+  profile: ProfileState;
+  /**
+   * The signed-in account's plan and AI usage as the server last reported them (`entitlements`,
+   * `ai_usage`). Only the server writes those; `features/paywall/entitlements.ts` combines them
+   * with this phone's own. Cleared on sign-out.
+   */
+  account: AccountState;
+  /** Light or dark, chosen on this phone. Light unless changed; `system` follows the phone. */
+  appearance: AppearancePreference;
 }
+
+export type AppearancePreference = 'light' | 'dark' | 'system';
+
+export interface AccountState {
+  isPro?: boolean;
+  /** Pro ends at this time; open-ended when undefined. */
+  proUntil?: number;
+  tripPasses?: number;
+  passUntil?: number;
+  /** AI imports this account used in `month` (YYYY-MM, UTC), on every phone. */
+  aiImports?: { month: string; count: number };
+}
+
+export interface ProfileState {
+  name?: string;
+  /** A line about you, shown on your profile. Backed up with the name. */
+  bio?: string;
+  /**
+   * Your @username, as the server last confirmed it. Only the server can set one (it checks it's
+   * free), so it's never queued: see features/profile/username.ts.
+   */
+  username?: string;
+  /** When the name or bio was changed here, until the backup has it. */
+  dirty?: number;
+  /** Server time of the name last pulled or pushed. */
+  updatedAt?: string;
+}
+
+/** `profiles.display_name` allows 1–80 characters. */
+export const MAX_NAME_LENGTH = 80;
+/** `profiles.bio` allows 1–160. */
+export const MAX_BIO_LENGTH = 160;
 
 /** This phone's side of a shared vault: whose it is, and which saved place is which shared spot. */
 export interface SharedVault {
@@ -57,6 +102,8 @@ export interface SharedVault {
   cursor?: string;
   /** People in it, the owner included, as of the last sync. */
   people?: number;
+  /** Joined as a viewer: sees the spots, can't add or take any out. Only a member can be one. */
+  viewer?: boolean;
 }
 
 /** A spot that arrived from someone else in a shared vault. */
@@ -105,7 +152,10 @@ export interface AppActions {
     changes: { added: RemoteSpot[]; removedSpotIds: string[]; cursor?: string },
   ) => void;
   /** Name, emoji and head count from the server. Never queued for upload. */
-  applySharedInfo: (vaultId: string, info: { name?: string; emoji?: string; people?: number }) => void;
+  applySharedInfo: (
+    vaultId: string,
+    info: { name?: string; emoji?: string; people?: number; viewer?: boolean },
+  ) => void;
   importVault: (input: { name: string; emoji?: string; places: NewPlace[] }) => string;
   createTrip: (input: { name: string; city: string; placeIds: string[]; days: number }) => string;
   /** Adds a trip someone shared, keeping their day order. Places already saved are reused. */
@@ -124,7 +174,32 @@ export interface AppActions {
   applyRemotePlaces: (changes: { upserts: Place[]; deletedIds: string[]; cursor?: string }) => void;
   markVaultsPushed: (pushed: Record<string, number>, deleted: string[]) => void;
   applyRemoteVaults: (changes: { upserts: Vault[]; deletedIds: string[]; cursor?: string }) => void;
+  markTripsPushed: (pushed: Record<string, number>, deleted: string[]) => void;
+  /** Trips from the backup, plans included. A trip deleted there takes its costs with it here. */
+  applyRemoteTrips: (changes: { upserts: Trip[]; deletedIds: string[]; cursor?: string }) => void;
+  /** Sets your name. Empty clears it. Queued for upload either way. */
+  setDisplayName: (name: string) => void;
+  /** Clears the queued name, unless it changed again while the upload was running. */
+  markProfilePushed: (dirty: number, updatedAt?: string) => void;
+  /** Sets your bio. Empty clears it. Queued for upload either way. */
+  setBio: (bio: string) => void;
+  /** The username the server just confirmed, or undefined once signed out. */
+  setUsername: (username: string | undefined) => void;
+  /**
+   * Your profile as the server has it. The name and bio are left alone if this phone's are waiting
+   * to go up; the username always comes from the server.
+   */
+  applyRemoteProfile: (remote: { name?: string; bio?: string; username?: string }, updatedAt: string) => void;
+  /** What the server says the account has. Replaces the previous report. */
+  applyAccount: (account: AccountState) => void;
+  setAppearance: (appearance: AppearancePreference) => void;
   reset: () => void;
+  /**
+   * Clears this phone's data when it belongs to a different account than the one signed in:
+   * nothing is deleted anywhere (it's all still in that account), and this phone starts over for
+   * whoever signs in next.
+   */
+  forgetOtherAccount: () => void;
 }
 
 export type AppStore = AppState & AppActions;
@@ -141,6 +216,10 @@ const initialState: AppState = {
   sync: { dirty: {}, deleted: [] },
   vaultSync: { dirty: {}, deleted: [] },
   shared: {},
+  tripSync: { dirty: {}, deleted: [] },
+  profile: {},
+  account: {},
+  appearance: 'light',
 };
 
 /** Calendar month in local time, the period the free AI allowance resets on. */
@@ -205,6 +284,10 @@ function pushed<S extends VaultSyncState>(sync: S, done: Record<string, number>,
   };
 }
 
+/** Trips whose plan includes any of these places. */
+const tripsWith = (trips: Trip[], ids: ReadonlySet<string>) =>
+  trips.filter((t) => t.days.some((d) => d.placeIds.some((pid) => ids.has(pid)))).map((t) => t.id);
+
 function withoutPlaces(trips: Trip[], gone: ReadonlySet<string>): Trip[] {
   return trips.map((t) => ({
     ...t,
@@ -265,6 +348,7 @@ export const useAppStore = create<AppStore>()(
           vaults,
           sync: forgotten(get().sync, [id]),
           vaultSync: touched(get().vaultSync, changed),
+          tripSync: touched(get().tripSync, tripsWith(get().trips, new Set([id]))),
         });
       },
 
@@ -406,7 +490,7 @@ export const useAppStore = create<AppStore>()(
         });
       },
 
-      applySharedInfo: (vaultId, { name, emoji, people }) => {
+      applySharedInfo: (vaultId, { name, emoji, people, viewer }) => {
         const share = get().shared[vaultId];
         if (!share) return;
         set({
@@ -415,7 +499,14 @@ export const useAppStore = create<AppStore>()(
               ? { ...v, name, emoji }
               : v,
           ),
-          shared: { ...get().shared, [vaultId]: { ...share, people: people ?? share.people } },
+          shared: {
+            ...get().shared,
+            [vaultId]: {
+              ...share,
+              people: people ?? share.people,
+              viewer: share.role === 'member' ? (viewer ?? share.viewer) : undefined,
+            },
+          },
         });
       },
 
@@ -455,7 +546,7 @@ export const useAppStore = create<AppStore>()(
         const wanted = new Set(placeIds);
         const chosen = get().places.filter((p) => wanted.has(p.id));
         const trip: Trip = { id: newId(), name, city, days: planTrip(chosen, days), createdAt: Date.now() };
-        set({ trips: [trip, ...get().trips] });
+        set({ trips: [trip, ...get().trips], tripSync: touched(get().tripSync, [trip.id]) });
         return trip.id;
       },
 
@@ -469,7 +560,7 @@ export const useAppStore = create<AppStore>()(
           createdAt: Date.now(),
           shared: true,
         };
-        set({ trips: [trip, ...get().trips] });
+        set({ trips: [trip, ...get().trips], tripSync: touched(get().tripSync, [trip.id]) });
         return trip.id;
       },
 
@@ -480,11 +571,15 @@ export const useAppStore = create<AppStore>()(
         const places = get().places.filter((p) => ids.has(p.id));
         set({
           trips: get().trips.map((t) => (t.id === id ? { ...t, days: planTrip(places, t.days.length) } : t)),
+          tripSync: touched(get().tripSync, [id]),
         });
       },
 
       removeTrip: (id) => {
-        set({ trips: get().trips.filter((t) => t.id !== id) });
+        set({
+          trips: get().trips.filter((t) => t.id !== id),
+          tripSync: forgottenVaults(get().tripSync, [id], !!get().sync.ownerId),
+        });
         useLedgerStore.getState().removeLedger(id);
       },
       completeOnboarding: () => set({ onboarded: true }),
@@ -499,7 +594,8 @@ export const useAppStore = create<AppStore>()(
         const used = get().aiImports;
         set({ aiImports: { month, count: used.month === month ? used.count + 1 : 1 } });
       },
-      adoptAccount: (userId) =>
+      adoptAccount: (userId) => {
+        useLedgerStore.getState().queueAll();
         set({
           sync: {
             ownerId: userId,
@@ -510,11 +606,77 @@ export const useAppStore = create<AppStore>()(
             dirty: Object.fromEntries(get().vaults.map((v) => [v.id, Date.now()])),
             deleted: [],
           },
-        }),
+          tripSync: {
+            ...get().tripSync,
+            dirty: Object.fromEntries(get().trips.map((t) => [t.id, Date.now()])),
+            deleted: [],
+          },
+        });
+      },
 
       markPushed: (done, deleted) => set({ sync: pushed(get().sync, done, deleted) }),
 
       markVaultsPushed: (done, deleted) => set({ vaultSync: pushed(get().vaultSync, done, deleted) }),
+
+      setDisplayName: (raw) => {
+        const name = raw.trim().slice(0, MAX_NAME_LENGTH) || undefined;
+        if (name === get().profile.name) return;
+        set({ profile: { ...get().profile, name, dirty: Date.now() } });
+      },
+
+      markProfilePushed: (dirty, updatedAt) => {
+        const profile = get().profile;
+        set({
+          profile: {
+            ...profile,
+            dirty: profile.dirty === dirty ? undefined : profile.dirty,
+            updatedAt: updatedAt ?? profile.updatedAt,
+          },
+        });
+      },
+
+      setBio: (raw) => {
+        const bio = raw.trim().replace(/\s+/g, ' ').slice(0, MAX_BIO_LENGTH) || undefined;
+        if (bio === get().profile.bio) return;
+        set({ profile: { ...get().profile, bio, dirty: Date.now() } });
+      },
+
+      setUsername: (username) => set({ profile: { ...get().profile, username } }),
+
+      applyRemoteProfile: ({ name, bio, username }, updatedAt) => {
+        const profile = get().profile;
+        if (profile.dirty !== undefined) {
+          set({ profile: { ...profile, username } });
+          return;
+        }
+        set({ profile: { name, bio, username, updatedAt } });
+      },
+
+      applyAccount: (account) => set({ account }),
+      setAppearance: (appearance) => set({ appearance }),
+
+      markTripsPushed: (done, deleted) => set({ tripSync: pushed(get().tripSync, done, deleted) }),
+
+      applyRemoteTrips: ({ upserts, deletedIds, cursor }) => {
+        const sync = get().tripSync;
+        const pending = (id: string) => id in sync.dirty || sync.deleted.includes(id);
+        const incoming = new globalThis.Map(upserts.filter((t) => !pending(t.id)).map((t) => [t.id, t]));
+        const removed = new Set(
+          deletedIds.filter((id) => !pending(id) && get().trips.some((t) => t.id === id)),
+        );
+        const kept = get()
+          .trips.filter((t) => !removed.has(t.id))
+          .map((t) => {
+            const next = incoming.get(t.id);
+            incoming.delete(t.id);
+            return next ?? t;
+          });
+        set({
+          trips: [...incoming.values(), ...kept].sort((a, b) => b.createdAt - a.createdAt),
+          tripSync: { ...sync, cursor: cursor ?? sync.cursor },
+        });
+        for (const id of removed) useLedgerStore.getState().removeLedger(id);
+      },
 
       applyRemoteVaults: ({ upserts, deletedIds, cursor }) => {
         const sync = get().vaultSync;
@@ -553,14 +715,23 @@ export const useAppStore = create<AppStore>()(
         });
       },
 
+      forgetOtherAccount: () => {
+        set({ ...initialState, onboarded: get().onboarded, appearance: get().appearance });
+        useLedgerStore.getState().clear();
+      },
+
       // Signed in, a reset is a delete everywhere, like any other delete: otherwise the next
       // sync would quietly bring everything back.
       reset: () => {
-        const { sync, places, vaultSync, shared } = get();
+        const { sync, places, vaultSync, shared, trips, tripSync } = get();
         // Vaults you joined belong to someone else: resetting leaves them, it doesn't delete them.
         const vaults = get().vaults.filter((v) => shared[v.id]?.role !== 'member');
         set({
           ...initialState,
+          // Who you are isn't data on this phone: the name and the account's plan stay.
+          profile: get().profile,
+          account: get().account,
+          appearance: get().appearance,
           sync: sync.ownerId
             ? { ...sync, dirty: {}, deleted: [...new Set([...sync.deleted, ...places.map((p) => p.id)])] }
             : initialState.sync,
@@ -571,6 +742,13 @@ export const useAppStore = create<AppStore>()(
                 deleted: [...new Set([...vaultSync.deleted, ...vaults.map((v) => v.id)])],
               }
             : initialState.vaultSync,
+          tripSync: sync.ownerId
+            ? {
+                ...tripSync,
+                dirty: {},
+                deleted: [...new Set([...tripSync.deleted, ...trips.map((t) => t.id)])],
+              }
+            : initialState.tripSync,
         });
         useLedgerStore.getState().reset();
       },
@@ -592,8 +770,16 @@ export const useAppStore = create<AppStore>()(
         sync,
         vaultSync,
         shared,
+        tripSync,
+        profile,
+        account,
+        appearance,
       }) => ({
+        appearance,
         shared,
+        tripSync,
+        profile,
+        account,
         places,
         trips,
         vaults,
@@ -610,6 +796,7 @@ export const useAppStore = create<AppStore>()(
     },
   ),
 );
+followOtherTabs(useAppStore);
 
 const AiImportsSchema = z.object({ month: z.string(), count: z.number().int().nonnegative() });
 const SyncSchema = z.object({
@@ -619,6 +806,21 @@ const SyncSchema = z.object({
   deleted: z.array(z.string()),
 });
 const VaultSyncSchema = SyncSchema.omit({ ownerId: true });
+const AccountSchema = z.object({
+  isPro: z.boolean().optional(),
+  proUntil: z.number().optional(),
+  tripPasses: z.number().int().nonnegative().optional(),
+  passUntil: z.number().optional(),
+  aiImports: AiImportsSchema.optional(),
+});
+const AppearanceSchema = z.enum(['light', 'dark', 'system']);
+const ProfileSchema = z.object({
+  name: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+  bio: z.string().min(1).max(MAX_BIO_LENGTH).optional(),
+  username: z.string().min(3).max(20).optional(),
+  dirty: z.number().optional(),
+  updatedAt: z.string().optional(),
+});
 const SharedSchema = z.record(
   z.string(),
   z.object({
@@ -627,29 +829,46 @@ const SharedSchema = z.record(
     links: z.record(z.string(), z.string()),
     cursor: z.string().optional(),
     people: z.number().int().nonnegative().optional(),
+    viewer: z.boolean().optional(),
   }),
 );
 const count = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 
+/**
+ * Saved before trips synced (or unreadable): an account already attached gets every trip queued,
+ * since nothing was. Without one, signing in queues them anyway.
+ */
+function queuedTrips(trips: Trip[], sync: PlaceSyncState): VaultSyncState {
+  if (!sync.ownerId) return initialState.tripSync;
+  const now = Date.now();
+  return { dirty: Object.fromEntries(trips.map((t) => [t.id, now])), deleted: [] };
+}
+
 /** Validate persisted state record by record. Exported for tests. */
 export function sanitize(raw: unknown): Partial<AppState> {
   if (!raw || typeof raw !== 'object') return {};
   const state = raw as Record<string, unknown>;
+  const trips = keepValid<Trip>(state.trips, TripSchema);
+  // Unreadable sync state starts over: the next sign-in uploads everything again, which is safe.
+  const sync = SyncSchema.safeParse(state.sync).data ?? initialState.sync;
   return {
     places: keepValid<Place>(state.places, PlaceSchema),
-    trips: keepValid<Trip>(state.trips, TripSchema),
+    trips,
     vaults: keepValid<Vault>(state.vaults, VaultSchema),
     onboarded: state.onboarded === true,
     isPro: state.isPro === true,
     tripPasses: count(state.tripPasses),
     passUntil: count(state.passUntil),
     aiImports: AiImportsSchema.safeParse(state.aiImports).data ?? initialState.aiImports,
-    // Unreadable sync state starts over: the next sign-in uploads everything again, which is safe.
-    sync: SyncSchema.safeParse(state.sync).data ?? initialState.sync,
+    sync,
     vaultSync: VaultSyncSchema.safeParse(state.vaultSync).data ?? initialState.vaultSync,
     // Unreadable: shared vaults become private ones here; joining again restores them.
     shared: SharedSchema.safeParse(state.shared).data ?? initialState.shared,
+    tripSync: VaultSyncSchema.safeParse(state.tripSync).data ?? queuedTrips(trips, sync),
+    profile: ProfileSchema.safeParse(state.profile).data ?? initialState.profile,
+    account: AccountSchema.safeParse(state.account).data ?? initialState.account,
+    appearance: AppearanceSchema.safeParse(state.appearance).data ?? initialState.appearance,
   };
 }
 

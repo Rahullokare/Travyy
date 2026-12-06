@@ -1,4 +1,4 @@
-export { AppThemeProvider, makeStyles, useTheme } from './ThemeProvider';
+export { AppThemeProvider, makeStyles, resolveTheme, useTheme, type ThemePreference } from './ThemeProvider';
 export { fontFor, fontStyle } from './fonts';
 export {
   CONTENT_MAX_WIDTH,

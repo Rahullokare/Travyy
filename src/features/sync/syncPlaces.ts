@@ -1,4 +1,5 @@
-import { useAppStore } from '@/store';
+import { isSamplePlace } from '@/features/onboarding/sampleData';
+import { hasUnsyncedChanges, useAppStore } from '@/store';
 import { fromRow, toRow, type PlaceUpload } from './placeRows';
 
 /**
@@ -29,8 +30,19 @@ const PAGE = 500;
 export async function syncPlaces(remote: PlacesRemote, userId: string): Promise<SyncOutcome> {
   const store = useAppStore.getState;
   const owner = store().sync.ownerId;
-  if (!owner) store().adoptAccount(userId);
-  else if (owner !== userId) return { status: 'other-account' };
+  if (owner && owner !== userId) {
+    // Saves from the account signed in before. All backed up: they're safe in that account, so
+    // this phone clears and starts on this one. Anything not backed up yet is never thrown away:
+    // the person decides (Profile → Clear this phone).
+    if (hasUnsyncedChanges()) return { status: 'other-account' };
+    store().forgetOtherAccount();
+  }
+  if (!store().sync.ownerId) {
+    // The first account on this phone takes what was saved before signing in, except the sample
+    // spots: they were a demo, and the account may have its own already.
+    for (const place of store().places.filter(isSamplePlace)) store().removePlace(place.id);
+    store().adoptAccount(userId);
+  }
 
   // Upload. The snapshot records when each place was last changed, so one edited again while
   // the request is in flight stays queued for the next round.

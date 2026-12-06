@@ -18,6 +18,15 @@ const VARIANTS: Record<Variant, { name: string; id: string; scheme: string }> = 
 const v = VARIANTS[variant] ?? VARIANTS.development;
 const LOCATION_COPY = 'Travyy uses your location to show saved spots near you.';
 
+/**
+ * The web app (Netlify) that shared links point at. Android opens these links in the app when
+ * it's installed, once the site's public/.well-known/assetlinks.json lists this build's signing
+ * key. See docs/DEPLOY_WEB.md.
+ */
+const WEB_HOST = new URL(process.env.EXPO_PUBLIC_WEB_URL || 'https://travyy.netlify.app').host;
+/** Paths that are links people share: a vault invite, a vault copy, a trip, a profile (/@asha). */
+const LINK_PATHS = ['/join-vault', '/shared-vault', '/shared', '/@'];
+
 /** EAS project https://expo.dev/accounts/rahullokare77/projects/travyy (created by `eas init`). */
 const EAS_OWNER = 'rahullokare77';
 const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID ?? '3b17632d-648c-494c-b26f-d0c7de93338d';
@@ -48,6 +57,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],
+    // Shared links open the app instead of the browser. `autoVerify` makes Android check the
+    // site's assetlinks.json at install; without a match the link opens in the browser.
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: true,
+        category: ['BROWSABLE', 'DEFAULT'],
+        data: LINK_PATHS.map((pathPrefix) => ({ scheme: 'https', host: WEB_HOST, pathPrefix })),
+      },
+    ],
     predictiveBackGestureEnabled: false,
   },
   web: {
@@ -84,9 +103,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       {
         image: './assets/splash-icon.png',
         imageWidth: 120,
-        // The app's own page colours (theme tokens), so the animated splash takes over seamlessly.
+        // The app's own page colour (theme tokens), so the animated splash takes over seamlessly.
+        // Light only: the app is light unless changed in Profile → Appearance, whatever the phone's
+        // setting, so a dark splash would flash before a light app.
         backgroundColor: '#F6F5F2',
-        dark: { image: './assets/splash-icon.png', backgroundColor: '#0F0E0D' },
       },
     ],
   ],

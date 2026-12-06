@@ -1,16 +1,29 @@
 export {
   hydration,
+  MAX_BIO_LENGTH,
+  MAX_NAME_LENGTH,
   monthKey,
   sanitize,
   useAppStore,
+  type AccountState,
+  type AppearancePreference,
   type AppState,
   type AppStore,
   type PlaceSyncState,
+  type ProfileState,
   type RemoteSpot,
   type SharedVault,
   type VaultSyncState,
 } from './appStore';
-export { sanitizeLedgers, useLedgerStore, type LedgerState, type LedgerStore } from './ledgerStore';
+export {
+  ledgerKey,
+  sanitizeLedgers,
+  useLedgerStore,
+  type LedgerState,
+  type LedgerStore,
+  type LedgerSyncState,
+  type RemoteLedgerRecord,
+} from './ledgerStore';
 export {
   areaOf,
   cityOf,
@@ -21,3 +34,4 @@ export {
   type CityGroup,
 } from './selectors';
 export { usePhotoStore, type PlacePhoto } from './photoStore';
+export { hasUnsyncedChanges } from './pending';

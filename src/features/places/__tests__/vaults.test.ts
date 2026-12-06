@@ -6,6 +6,7 @@ import { sanitize, useAppStore } from '@/store';
 import {
   ALL_VAULT_ID,
   customVaultSummaries,
+  editableVaults,
   LIKED_VAULT_ID,
   placesInVault,
   vaultSummaries,
@@ -176,5 +177,17 @@ describe('syncing vaults', () => {
     const row = { ...toVaultRow(store().vaults[0]), updated_at: '2026-11-20T00:00:00.000Z' };
     expect(fromVaultRow(row)?.vault).toMatchObject({ name: 'Goa', placeIds: [a] });
     expect(fromVaultRow({ ...row, place_ids: 'nope' })).toBeUndefined();
+  });
+});
+
+describe('vaults you can add to', () => {
+  it('leave out shared vaults you only view', () => {
+    const vaults = [{ id: 'mine' }, { id: 'edit' }, { id: 'view' }];
+    expect(editableVaults(vaults, { edit: { viewer: false }, view: { viewer: true } })).toEqual([
+      { id: 'mine' },
+      { id: 'edit' },
+    ]);
+    // Nothing to leave out: the same list, so screens don't re-render for nothing.
+    expect(editableVaults(vaults, {})).toBe(vaults);
   });
 });

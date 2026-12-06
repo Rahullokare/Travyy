@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useSession } from '@/features/auth/session';
 import { makeStyles } from '@/shared/theme';
 import { Avatar, Icon, PressableScale } from '@/shared/ui';
+import { useAppStore } from '@/store';
 
 /**
  * The way into "You": top right of each tab, where people look for their account. It took the
@@ -11,6 +12,9 @@ export function AvatarButton() {
   const styles = useStyles();
   const session = useSession();
   const email = session?.user.email;
+  // The same letter as on your profile: your name, else your email.
+  const name = useAppStore((s) => s.profile.name?.trim());
+  const username = useAppStore((s) => s.profile.username);
   return (
     <PressableScale
       scale={0.92}
@@ -21,7 +25,7 @@ export function AvatarButton() {
       onPress={() => router.push('/profile')}
     >
       {email ? (
-        <Avatar name={email} seed={session.user.id} size={40} />
+        <Avatar name={name || email} seed={username ?? name ?? session.user.id} size={40} />
       ) : (
         <Icon name="person" size={20} color="textMuted" />
       )}

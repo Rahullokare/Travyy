@@ -1,12 +1,41 @@
-import { createContext, useContext, type ReactNode } from 'react';
-import { StyleSheet, useColorScheme, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
+import {
+  Appearance,
+  Platform,
+  StyleSheet,
+  useColorScheme,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { darkTheme, lightTheme, type Theme } from './tokens';
+
+/** What the person picked: a fixed look, or whatever the phone is set to. */
+export type ThemePreference = 'light' | 'dark' | 'system';
 
 const ThemeContext = createContext<Theme>(lightTheme);
 
-export function AppThemeProvider({ children }: { children: ReactNode }) {
-  const scheme = useColorScheme();
-  return <ThemeContext value={scheme === 'dark' ? darkTheme : lightTheme}>{children}</ThemeContext>;
+/** The theme for a preference, given the phone's own setting. Exported for tests. */
+export function resolveTheme(preference: ThemePreference, system: string | null | undefined): Theme {
+  const dark = preference === 'dark' || (preference === 'system' && system === 'dark');
+  return dark ? darkTheme : lightTheme;
+}
+
+export function AppThemeProvider({
+  preference = 'light',
+  children,
+}: {
+  preference?: ThemePreference;
+  children: ReactNode;
+}) {
+  // Telling the phone too makes native parts match: alerts, the keyboard, date pickers.
+  // `unspecified` hands control back to the phone's setting, which useColorScheme then reports.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    Appearance.setColorScheme(preference === 'system' ? 'unspecified' : preference);
+  }, [preference]);
+  const system = useColorScheme();
+  return <ThemeContext value={resolveTheme(preference, system)}>{children}</ThemeContext>;
 }
 
 export function useTheme(): Theme {

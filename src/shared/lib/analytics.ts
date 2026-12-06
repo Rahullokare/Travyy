@@ -10,7 +10,7 @@ import { newId } from './id';
  * Plug a different provider into `send` and no call site changes.
  */
 export type AnalyticsEvent =
-  | { name: 'onboarding_completed'; props: { withSamples: boolean } }
+  | { name: 'onboarding_completed'; props: Record<string, never> }
   | { name: 'share_received'; props: { platform: SourcePlatform } }
   | { name: 'extraction_completed'; props: { platform: SourcePlatform; engine: string; found: number } }
   | { name: 'places_saved'; props: { count: number; platform: SourcePlatform } }

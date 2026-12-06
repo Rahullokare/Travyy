@@ -4,10 +4,20 @@ import { create } from 'zustand';
 import { useSession } from '@/features/auth/session';
 import { supabase } from '@/features/auth/supabase';
 import { logger } from '@/shared/lib/logger';
-import { useAppStore } from '@/store';
-import { supabasePlaces, supabaseSharedVaults, supabaseVaults } from './supabaseRemote';
+import { useAppStore, useLedgerStore } from '@/store';
+import {
+  supabaseAccount,
+  supabasePlaces,
+  supabaseProfile,
+  supabaseSharedVaults,
+  supabaseTrips,
+  supabaseVaults,
+} from './supabaseRemote';
+import { syncAccount } from './syncAccount';
+import { syncProfile } from './syncProfile';
 import { syncPlaces } from './syncPlaces';
 import { syncSharedVaults } from './syncSharedVaults';
+import { syncTrips } from './syncTrips';
 import { syncVaults } from './syncVaults';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'other-account';
@@ -17,42 +27,93 @@ export const useSyncStatus = create<{ status: SyncStatus; lastSyncedAt?: number 
   status: 'idle',
 }));
 
-let running = false;
+let current: Promise<void> | undefined;
+/** `current` is only the shared vaults (`syncSharedVaultsNow`), not a full round. */
+let partial = false;
 let again = false;
 
-/** One sync at a time. A request made while one is running causes one more round afterwards. */
-export async function syncNow(): Promise<void> {
-  if (!supabase) return;
-  if (running) {
+/**
+ * One sync at a time. A request made while one is running causes one more round afterwards, and
+ * waits for it: whoever awaits this sees everything that was on the server when they asked.
+ */
+export function syncNow(): Promise<void> {
+  if (!supabase) return Promise.resolve();
+  if (current && partial) return current.then(() => current ?? syncNow());
+  if (current) {
     again = true;
-    return;
+    return current;
   }
-  running = true;
+  current = (async () => {
+    try {
+      do {
+        again = false;
+        await round();
+      } while (again);
+    } finally {
+      current = undefined;
+    }
+  })();
+  return current;
+}
+
+async function round(): Promise<void> {
+  if (!supabase) return;
   try {
-    do {
-      again = false;
-      const { data } = await supabase.auth.getSession();
-      const userId = data.session?.user.id;
-      if (!userId) return useSyncStatus.setState({ status: 'idle' });
-      useSyncStatus.setState({ status: 'syncing' });
-      const outcome = await syncPlaces(supabasePlaces(supabase), userId);
-      // After places: a vault arriving from another phone can then find the spots it names.
-      if (outcome.status === 'synced') {
-        await syncVaults(supabaseVaults(supabase, userId));
-        await syncSharedVaults(supabaseSharedVaults(supabase, userId));
-      }
-      useSyncStatus.setState(
-        outcome.status === 'synced'
-          ? { status: 'synced', lastSyncedAt: Date.now() }
-          : { status: 'other-account' },
-      );
-    } while (again);
+    const { data } = await supabase.auth.getSession();
+    const userId = data.session?.user.id;
+    if (!userId) return useSyncStatus.setState({ status: 'idle' });
+    useSyncStatus.setState({ status: 'syncing' });
+    const outcome = await syncPlaces(supabasePlaces(supabase), userId);
+    // After places: a vault arriving from another phone can then find the spots it names.
+    if (outcome.status === 'synced') {
+      await syncVaults(supabaseVaults(supabase, userId));
+      await syncSharedVaults(supabaseSharedVaults(supabase, userId));
+      // After places and shared vaults: plans point at saved places. The profile and the plan
+      // don't depend on anything, so they run alongside.
+      await Promise.all([
+        syncTrips(supabaseTrips(supabase), userId),
+        syncProfile(supabaseProfile(supabase, userId)),
+        syncAccount(supabaseAccount(supabase, userId)),
+      ]);
+    }
+    useSyncStatus.setState(
+      outcome.status === 'synced'
+        ? { status: 'synced', lastSyncedAt: Date.now() }
+        : { status: 'other-account' },
+    );
   } catch (error) {
     // Offline, or the server is having a moment. Nothing is lost: the changes stay queued.
     logger.warn('Sync failed; will retry', { error: String(error) });
     useSyncStatus.setState({ status: 'error' });
+  }
+}
+
+/**
+ * Just the shared vaults, right now: what joining a vault waits for, so its spots are there when
+ * it opens. The rest (uploading what that added to your saves) follows in the background.
+ */
+export async function syncSharedVaultsNow(): Promise<void> {
+  if (!supabase) return;
+  while (current) await current;
+  const client = supabase;
+  partial = true;
+  current = (async () => {
+    try {
+      const { data } = await client.auth.getSession();
+      const userId = data.session?.user.id;
+      // Only once this phone's saves are this account's (the full sync settles that).
+      if (!userId || useAppStore.getState().sync.ownerId !== userId) return;
+      await syncSharedVaults(supabaseSharedVaults(client, userId));
+    } finally {
+      current = undefined;
+      partial = false;
+    }
+  })();
+  try {
+    await current;
   } finally {
-    running = false;
+    // One full round follows, joined by any sync asked for meanwhile.
+    if (!current) void syncNow();
   }
 }
 
@@ -65,27 +126,43 @@ const FOREGROUND_INTERVAL_MS = 30_000;
  * Does nothing when signed out or when the build has no Supabase project.
  */
 export function useAccountSync(ready: boolean) {
-  const userId = useSession()?.user.id;
+  const session = useSession();
+  const userId = session?.user.id;
+
+  // Signed out: the account's plan and usage stop applying to this phone.
+  useEffect(() => {
+    if (ready && session === null) {
+      // The plan and the username belong to the account; the name and bio stay on the phone.
+      useAppStore.getState().applyAccount({});
+      useAppStore.getState().setUsername(undefined);
+    }
+  }, [ready, session]);
 
   useEffect(() => {
     if (!ready || !userId) return;
     void syncNow();
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const offStore = useAppStore.subscribe((state, previous) => {
-      if (
-        state.sync.dirty === previous.sync.dirty &&
-        state.sync.deleted === previous.sync.deleted &&
-        state.vaultSync.dirty === previous.vaultSync.dirty &&
-        state.vaultSync.deleted === previous.vaultSync.deleted
-      ) {
-        return;
-      }
-      const pending = (q: { dirty: Record<string, number>; deleted: string[] }) =>
-        Object.keys(q.dirty).length > 0 || q.deleted.length > 0;
-      if (!pending(state.sync) && !pending(state.vaultSync)) return;
+    type Queue = { dirty: Record<string, number>; deleted: string[] };
+    const changed = (next: Queue, previous: Queue) =>
+      (next.dirty !== previous.dirty || next.deleted !== previous.deleted) &&
+      (Object.keys(next.dirty).length > 0 || next.deleted.length > 0);
+    const schedule = () => {
       clearTimeout(timer);
       timer = setTimeout(() => void syncNow(), DEBOUNCE_MS);
+    };
+    const offStore = useAppStore.subscribe((state, previous) => {
+      if (
+        changed(state.sync, previous.sync) ||
+        changed(state.vaultSync, previous.vaultSync) ||
+        changed(state.tripSync, previous.tripSync) ||
+        (state.profile.dirty !== previous.profile.dirty && state.profile.dirty !== undefined)
+      ) {
+        schedule();
+      }
+    });
+    const offLedger = useLedgerStore.subscribe((state, previous) => {
+      if (changed(state.sync, previous.sync)) schedule();
     });
 
     let lastForeground = Date.now();
@@ -98,6 +175,7 @@ export function useAccountSync(ready: boolean) {
     return () => {
       clearTimeout(timer);
       offStore();
+      offLedger();
       appState.remove();
     };
   }, [ready, userId]);
