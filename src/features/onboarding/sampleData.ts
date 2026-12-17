@@ -1,8 +1,9 @@
-import type { NewPlace } from '@/domain/models';
+import type { NewPlace, Place } from '@/domain/models';
 
 /**
- * A realistic starter collection so a new user sees the map, city groups and
- * trip planner working in the first ten seconds — before they share anything.
+ * The starter spots older versions offered at the end of onboarding ("Start with sample spots").
+ * No longer offered: everyone starts empty. Kept so phones that still have them drop them at
+ * sign-in instead of uploading them (`isSamplePlace`), and as realistic test data.
  */
 export const SAMPLE_PLACES: NewPlace[] = [
   {
@@ -129,3 +130,14 @@ export const SAMPLE_PLACES: NewPlace[] = [
     sourcePlatform: 'tiktok',
   },
 ];
+
+/**
+ * One of the starter spots above, exactly as added: same name and position, no link of its own.
+ * They're a demo for this phone and never go up to an account.
+ */
+export function isSamplePlace(place: Pick<Place, 'name' | 'lat' | 'lng' | 'sourceUrl'>): boolean {
+  return (
+    !place.sourceUrl &&
+    SAMPLE_PLACES.some((s) => s.name === place.name && s.lat === place.lat && s.lng === place.lng)
+  );
+}

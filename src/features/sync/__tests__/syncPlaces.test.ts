@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import type { NewPlace } from '@/domain/models';
+import { SAMPLE_PLACES } from '@/features/onboarding/sampleData';
 import { useAppStore } from '@/store';
 import type { PlaceRow, PlaceUpload } from '../placeRows';
 import { syncPlaces, type PlacesRemote } from '../syncPlaces';
@@ -185,13 +186,50 @@ describe('a second phone on the same account', () => {
 });
 
 describe('edges', () => {
-  it('never mixes two accounts on one phone', async () => {
+  it('never mixes two accounts: with changes not backed up, the phone stays on the first', async () => {
     const server = fakeServer();
     store().addPlaces([spot('Ramiro')]);
     await syncPlaces(server.remote, 'asha');
+    store().addPlaces([spot('Not sent yet', 38.8)]);
     const calls = { ...server.calls };
     expect(await syncPlaces(server.remote, 'ben')).toEqual({ status: 'other-account' });
     expect(server.calls).toEqual(calls);
+    expect(names()).toEqual(['Not sent yet', 'Ramiro']);
+    expect(store().sync.ownerId).toBe('asha');
+  });
+
+  it('switches accounts cleanly once everything is backed up', async () => {
+    const ashas = fakeServer();
+    const bens = fakeServer();
+    // Ben's account already has a save, from his own phone.
+    useAppStore.getState().forgetOtherAccount();
+    store().addPlaces([spot('Bens bar', 38.9)]);
+    await syncPlaces(bens.remote, 'ben');
+    useAppStore.getState().forgetOtherAccount();
+
+    store().addPlaces([spot('Ramiro'), spot('Park Bar', 38.72)]);
+    await syncPlaces(ashas.remote, 'asha');
+    // Asha signs out without clearing (an old version, or the session ran out); Ben signs in.
+    expect(await syncPlaces(bens.remote, 'ben')).toMatchObject({ status: 'synced', uploaded: 0 });
+    expect(names()).toEqual(['Bens bar']);
+    expect(store().sync.ownerId).toBe('ben');
+    expect(live(bens)).toEqual(['Bens bar']);
+    expect(live(ashas).sort()).toEqual(['Park Bar', 'Ramiro']);
+  });
+
+  it('keeps sample spots on the phone out of the account, and drops them at sign-in', async () => {
+    const server = fakeServer();
+    store().addPlaces([...SAMPLE_PLACES, spot('Mine')]);
+    await syncPlaces(server.remote, 'asha');
+    expect(live(server)).toEqual(['Mine']);
+    expect(names()).toEqual(['Mine']);
+  });
+
+  it('keeps a real save that shares a sample’s name: it has its own link', async () => {
+    const server = fakeServer();
+    store().addPlaces([{ ...SAMPLE_PLACES[0], sourceUrl: 'https://instagram.com/p/abc' }]);
+    await syncPlaces(server.remote, 'asha');
+    expect(live(server)).toEqual([SAMPLE_PLACES[0].name]);
   });
 
   it('treats "reset all data" while signed in as deleting everywhere', async () => {

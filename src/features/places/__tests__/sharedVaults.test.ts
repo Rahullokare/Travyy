@@ -85,17 +85,34 @@ function fakeServer() {
   const spots = new Map<string, SpotUpload & { updated_at: string; deleted_at: string | null }>();
   const vaults = new Map<
     string,
-    { id: string; name: string; emoji: string | null; created_at: string; deleted_at: string | null }
+    {
+      id: string;
+      user_id?: string;
+      name: string;
+      emoji: string | null;
+      created_at: string;
+      deleted_at: string | null;
+    }
   >();
+  /** What `memberships` answers: vaults with someone besides the owner in them, that you can see. */
+  const listed: string[] = [];
   const members = new Set<string>();
+  const viewers = new Set<string>();
   let tick = 0;
   const now = () => new Date(Date.UTC(2026, 10, 21, 0, 0, ++tick)).toISOString();
   const remote: SharedVaultsRemote = {
+    me: 'asha',
+    async memberships() {
+      return listed;
+    },
     async info(ids) {
       return ids.flatMap((id) => (vaults.has(id) ? [vaults.get(id)] : []));
     },
     async memberCounts(ids) {
       return Object.fromEntries(ids.map((id) => [id, members.size]));
+    },
+    async viewerIn(ids) {
+      return ids.filter((id) => viewers.has(id));
     },
     async insertSpots(rows) {
       const at = now();
@@ -123,7 +140,7 @@ function fakeServer() {
     async leave() {},
     async stopSharing() {},
   };
-  return { remote, spots, vaults, members, now };
+  return { remote, spots, vaults, members, viewers, listed, now };
 }
 
 type Phone = Pick<AppState, 'places' | 'vaults' | 'shared' | 'vaultSync' | 'sync'>;
@@ -235,10 +252,153 @@ describe('a vault shared with friends', () => {
     expect(names(vaultId)).toEqual(['Artjuna']);
   });
 
+  it('a viewer gets every spot but sends none: their own additions stay on their phone', async () => {
+    const server = fakeServer();
+    const [a] = store().addPlaces([spot('Artjuna', 15.6)]);
+    const vaultId = store().createVault({ name: 'Goa', placeIds: [a] });
+    server.vaults.set(vaultId, {
+      id: vaultId,
+      name: 'Goa',
+      emoji: null,
+      created_at: server.now(),
+      deleted_at: null,
+    });
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+
+    // Cara joins as a viewer.
+    useAppStore.setState(blank);
+    server.members.add('cara');
+    server.viewers.add(vaultId);
+    store().joinSharedVault({ id: vaultId, name: 'Goa', createdAt: 0 });
+    await syncSharedVaults(server.remote);
+    expect(store().shared[vaultId]).toMatchObject({ role: 'member', viewer: true });
+    expect(names(vaultId)).toEqual(['Artjuna']);
+
+    const [mine] = store().addPlaces([spot('Bean Me Up', 15.5)]);
+    store().addToVault(vaultId, [mine]);
+    store().removeFromVault(vaultId, [store().places.find((p) => p.name === 'Artjuna')!.id]);
+    await syncSharedVaults(server.remote);
+    expect([...server.spots.values()].map((s) => [s.name, s.deleted_at])).toEqual([['Artjuna', null]]);
+
+    // Made an editor, her addition goes up on the next sync.
+    server.viewers.delete(vaultId);
+    await syncSharedVaults(server.remote);
+    expect(store().shared[vaultId].viewer).toBe(false);
+    // What she took out as a viewer stays taken out only for her.
+    expect([...server.spots.values()].map((s) => [s.name, s.deleted_at]).sort()).toEqual([
+      ['Artjuna', null],
+      ['Bean Me Up', null],
+    ]);
+  });
+
+  it('sharing again from another device of yours doesn’t upload the spots twice', async () => {
+    const server = fakeServer();
+    const [a, b] = store().addPlaces([spot('Artjuna', 15.6), spot('Bean Me Up', 15.5)]);
+    const vaultId = store().createVault({ name: 'Goa', placeIds: [a, b] });
+    server.vaults.set(vaultId, {
+      id: vaultId,
+      name: 'Goa',
+      emoji: null,
+      created_at: server.now(),
+      deleted_at: null,
+    });
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+    expect(server.spots.size).toBe(2);
+
+    // Your laptop: the same saves and vault came down with your account, but it has never
+    // heard that the vault is shared. You press Invite there.
+    const places = store().places;
+    useAppStore.setState({ ...blank, places, vaults: store().vaults });
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+    expect(server.spots.size).toBe(2);
+    expect(Object.values(store().shared[vaultId].links).sort()).toEqual([...server.spots.keys()].sort());
+
+    // And a spot added there afterwards goes up once.
+    const [c] = store().addPlaces([spot('Cafe Cotinga', 15.4)]);
+    store().addToVault(vaultId, [c]);
+    await syncSharedVaults(server.remote);
+    await syncSharedVaults(server.remote);
+    expect(server.spots.size).toBe(3);
+  });
+
   it('leaving removes the vault here but never deletes it on the server', () => {
     store().joinSharedVault({ id: 'v1', name: 'Friends', createdAt: 0 });
     store().unshareVault('v1');
     expect(store().vaults).toEqual([]);
     expect(store().vaultSync.deleted).toEqual([]);
+  });
+});
+
+describe('shared vaults on your other devices', () => {
+  const setUp = () => {
+    const server = fakeServer();
+    const [a, b] = store().addPlaces([spot('Artjuna', 15.6), spot('Bean Me Up', 15.5)]);
+    const vaultId = store().createVault({ name: 'Goa weekend', placeIds: [a, b] });
+    server.vaults.set(vaultId, {
+      id: vaultId,
+      user_id: 'asha',
+      name: 'Goa weekend',
+      emoji: null,
+      created_at: server.now(),
+      deleted_at: null,
+    });
+    return { server, vaultId };
+  };
+
+  it('your vault shared from another device shows as shared here, without uploading spots twice', async () => {
+    const { server, vaultId } = setUp();
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+    expect(server.spots.size).toBe(2);
+    const vaultsHere = store().vaults;
+    const placesHere = store().places;
+
+    // Asha's laptop: has the vault (from her own backup) but not that it's shared.
+    useAppStore.setState({ ...blank, places: placesHere, vaults: vaultsHere });
+    server.members.add('ben');
+    server.listed.push(vaultId);
+    await syncSharedVaults(server.remote);
+    expect(store().shared[vaultId]).toMatchObject({ role: 'owner', inviteToken: 'token', people: 2 });
+    expect(server.spots.size).toBe(2);
+    expect(Object.keys(store().shared[vaultId].links)).toHaveLength(2);
+  });
+
+  it('a vault you joined on another device arrives here with its spots', async () => {
+    const { server, vaultId } = setUp();
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+
+    // Ben (signed in as "asha" in the fake is the owner; make Ben someone else).
+    useAppStore.setState(blank);
+    server.remote.me = 'ben';
+    server.members.add('ben');
+    server.listed.push(vaultId);
+    await syncSharedVaults(server.remote);
+    expect(store().shared[vaultId]).toMatchObject({ role: 'member' });
+    expect(names(vaultId)).toEqual(['Artjuna', 'Bean Me Up']);
+    // Again: nothing changes, nothing doubles.
+    await syncSharedVaults(server.remote);
+    expect(store().vaults.filter((v) => v.id === vaultId)).toHaveLength(1);
+    expect(store().places).toHaveLength(2);
+  });
+
+  it('never brings back a vault you deleted here, or one deleted for everyone', async () => {
+    const { server, vaultId } = setUp();
+    server.listed.push(vaultId);
+    // Yours, but not on this phone (deleted here): stays gone.
+    useAppStore.setState(blank);
+    await syncSharedVaults(server.remote);
+    expect(store().shared).toEqual({});
+    expect(store().vaults).toEqual([]);
+
+    // Someone else's, deleted by its owner: not joined.
+    server.remote.me = 'ben';
+    server.vaults.set(vaultId, { ...server.vaults.get(vaultId)!, deleted_at: server.now() });
+    await syncSharedVaults(server.remote);
+    expect(store().shared).toEqual({});
+    expect(store().vaults).toEqual([]);
   });
 });

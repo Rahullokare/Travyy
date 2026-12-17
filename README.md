@@ -20,7 +20,7 @@ npm install
 npm start
 ```
 
-Then press `w` for the web app. On first launch, choose **"Start with sample spots"** to explore with Lisbon and Kyoto data.
+Then press `w` for the web app. Everyone starts with an empty map; share a reel or a Maps link to save the first spot.
 
 On a phone there are two options:
 

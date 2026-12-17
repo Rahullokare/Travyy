@@ -31,7 +31,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 export function toRow(place: Place): PlaceUpload {
   return {
     id: place.id,
-    name: place.name,
+    // The column allows 1–200 characters; one longer name would fail its whole upload batch.
+    name: place.name.slice(0, 200),
     city: place.city ?? null,
     country: place.country ?? null,
     country_code: place.countryCode ?? null,

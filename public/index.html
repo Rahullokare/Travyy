@@ -9,17 +9,17 @@
       name="description"
       content="The group trip app: save spots from reels, plan the days together and split the costs."
     />
-    <!-- Link previews in chat apps, where shared trips are opened from. -->
+    <!-- Link previews in chat apps, where shared trips are opened from. Shared vault and trip
+         links get their own title and picture from netlify/edge-functions/link-preview.ts. -->
     <meta property="og:site_name" content="Travyy" />
     <meta property="og:title" content="Travyy: plan the trip together" />
     <meta
       property="og:description"
       content="See the plan on a map, add it to your own trip, and split the costs. Free, no account needed."
     />
-    <meta property="og:image" content="/icon-512.png" />
-    <meta name="theme-color" content="#FAF7F2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#16130F" media="(prefers-color-scheme: dark)" />
-    <meta name="color-scheme" content="light dark" />
+    <meta property="og:image" content="/og/default.png" />
+    <!-- Light until the person picks dark in the app (Profile → Appearance). -->
+    <meta name="theme-color" content="#F6F5F2" />
     <!-- Installable web app; its share_target puts Travyy in Android's share sheet. -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -49,12 +49,7 @@
       }
       body {
         overscroll-behavior: none;
-        background-color: #faf7f2;
-      }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background-color: #16130f;
-        }
+        background-color: #f6f5f2;
       }
       * {
         -webkit-tap-highlight-color: transparent;

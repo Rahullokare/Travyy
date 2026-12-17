@@ -125,3 +125,43 @@ describe('the store', () => {
     expect(imported?.days[1].placeIds).toHaveLength(1);
   });
 });
+
+describe('the signed-in account’s plan, as the server reports it', () => {
+  const month = monthKey(new Date(NOW));
+
+  it('unlocks Pro until it ends', () => {
+    expect(entitlementsOf({ ...base, account: { isPro: true } }, NOW).plan).toBe('pro');
+    expect(entitlementsOf({ ...base, account: { isPro: true, proUntil: NOW + 1 } }, NOW).isPro).toBe(true);
+    expect(entitlementsOf({ ...base, account: { isPro: true, proUntil: NOW - 1 } }, NOW).isPro).toBe(false);
+  });
+
+  it('adds trip passes and an active pass from either side', () => {
+    const e = entitlementsOf(
+      { ...base, tripPasses: 1, account: { tripPasses: 2, passUntil: NOW + 1000 } },
+      NOW,
+    );
+    expect(e.tripsAllowed).toBe(FREE_LIMITS.trips + 2);
+    expect(e.plan).toBe('pass');
+    expect(e.passUntil).toBe(NOW + 1000);
+  });
+
+  it('counts AI imports as the higher of this phone’s and the account’s, this month only', () => {
+    const phone = { ...base, aiImports: { month, count: 3 } };
+    expect(entitlementsOf({ ...phone, account: { aiImports: { month, count: 9 } } }, NOW).aiImportsUsed).toBe(
+      9,
+    );
+    expect(entitlementsOf({ ...phone, account: { aiImports: { month, count: 1 } } }, NOW).aiImportsUsed).toBe(
+      3,
+    );
+    expect(
+      entitlementsOf({ ...phone, account: { aiImports: { month: '2020-01', count: 99 } } }, NOW)
+        .aiImportsUsed,
+    ).toBe(3);
+    expect(
+      entitlementsOf(
+        { ...base, account: { aiImports: { month, count: FREE_LIMITS.aiImportsPerMonth } } },
+        NOW,
+      ).canUseAi,
+    ).toBe(false);
+  });
+});

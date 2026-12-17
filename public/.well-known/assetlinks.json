@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.travyy.preview",
+      "sha256_cert_fingerprints": [
+        "ED:EA:82:53:A1:E2:C2:99:F1:74:21:6F:E5:17:19:35:60:A5:E6:9A:2A:20:87:4E:D4:2B:E3:46:3A:2C:A0:FA"
+      ]
+    }
+  }
+]

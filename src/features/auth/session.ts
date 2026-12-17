@@ -37,19 +37,6 @@ export async function authHeaders(): Promise<Record<string, string>> {
   }
 }
 
-/** Emails a one-time code; creates the account on first sign-in. */
-export async function sendEmailCode(email: string): Promise<void> {
-  if (!supabase) throw new Error('Sign-in is not set up in this build');
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-  if (error) throw error;
-}
-
-export async function verifyEmailCode(email: string, token: string): Promise<void> {
-  if (!supabase) throw new Error('Sign-in is not set up in this build');
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
-  if (error) throw error;
-}
-
 /**
  * Google sign-in, through Supabase in the browser (PKCE). Phones open a browser sheet that closes
  * itself when Google sends the user back to `<scheme>://auth-callback`; web leaves the page and

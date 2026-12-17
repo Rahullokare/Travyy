@@ -88,15 +88,24 @@ Two free-tier limits matter now: a free Supabase project pauses after about a we
 ## Build order
 
 1. ~~Tables and security rules, with tests.~~ Done: `supabase/migrations/20261116000000_initial_schema.sql`.
-2. Backup and sync of saved places for signed-in users.
+2. ~~Backup and sync of saved places for signed-in users.~~ Done, and trips, plans and costs too (`features/sync/syncTrips.ts`): one person's phones stay in step. Writes go through the `save_*` functions, which never move a row to another trip.
 3. ~~Google sign-in.~~ Done (see below). Apple sign-in; custom SMTP.
 4. Live group trips: join from the share link, everyone adds stops and costs.
 5. RevenueCat, with a webhook writing `entitlements`.
-6. AI limits per account on the server.
+6. AI limits per account on the server. Counting is done: with `SUPABASE_SERVICE_ROLE_KEY` set, the API adds each signed-in AI import to `ai_usage` (`server/src/usage.ts`), and phones read it with their plan (`features/sync/syncAccount.ts`). Refusing imports over the limit on the server is next, once purchases are written to `entitlements` there.
+
+## Deleting an account
+
+App Store and Google Play require deleting an account from inside the app. Profile › Delete account calls `POST /account/delete` on the API with the user's token (`src/features/auth/deleteAccount.ts`). The server (`server/src/account.ts`), with `SUPABASE_SERVICE_ROLE_KEY`:
+
+1. calls `delete_account(account)` (`20261205000000_delete_account.sql`), which deletes the account's profile, places, vaults with their members and spots, its spots and memberships in other vaults, its trips with their stops, people, expenses and payments, its entitlements and AI counts. On other people's trips it only removes the link to the account: the name stays, so their costs still add up. Only the service role can call it.
+2. deletes the sign-in through the admin API (`DELETE /auth/v1/admin/users/:id`).
+
+Both steps are safe to repeat, so a failed delete can be retried. Without the key the endpoint answers 503 and the app says it couldn't delete. The tests in `supabase/tests/delete-account.test.ts` check that nothing of the account is left and nothing of anyone else's changes.
 
 ## Applying the schema
 
-All migrations up to `20261121000000_shared_vaults.sql` are applied to the hosted project (2026-11-20). To apply new ones, from the `Travyy` folder:
+All migrations up to `20261127010000_ai_usage_counter.sql` are applied to the hosted project (2026-11-27). To apply new ones, from the `Travyy` folder:
 
 ```bash
 npx supabase login

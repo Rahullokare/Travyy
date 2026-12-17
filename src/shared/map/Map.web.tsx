@@ -4,9 +4,9 @@ import { Map as MapLibreMap, Marker, type GeoJSONSource, type MapOptions } from 
 import { useEffect, useImperativeHandle, useRef } from 'react';
 import { View } from 'react-native';
 import type { LatLng } from '@/domain/models';
-import { env } from '@/shared/config/env';
 import { logger } from '@/shared/lib/logger';
 import { useTheme } from '@/shared/theme';
+import { mapStyleFor } from './mapStyle';
 import type { MapMarker, MapProps } from './types';
 
 const DEFAULT_PADDING = { top: 80, right: 40, bottom: 80, left: 40 };
@@ -30,7 +30,7 @@ export function Map({
   edgePadding = DEFAULT_PADDING,
 }: MapProps) {
   const { dark } = useTheme();
-  const styleUrl = dark ? env.mapStyleUrlDark : env.mapStyleUrl;
+  const styleUrl = mapStyleFor(dark);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const pinsRef = useRef(new globalThis.Map<string, { marker: Marker; pin: HTMLDivElement }>());

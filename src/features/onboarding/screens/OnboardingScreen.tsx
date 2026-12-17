@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { type CSSTransitionProperties } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { authEnabled } from '@/features/auth/session';
+import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn';
+import { PrivacyNote } from '@/features/legal/PrivacyNote';
 import { track } from '@/shared/lib/analytics';
 import { makeStyles } from '@/shared/theme';
 import { Button, duration, EASE_OUT, Icon, Text, useEntrance, type IconName } from '@/shared/ui';
 import { useAppStore } from '@/store';
-import { SAMPLE_PLACES } from '../sampleData';
 
 const STEPS = [
   {
@@ -33,18 +35,30 @@ const DOT_TRANSITION: CSSTransitionProperties = {
   transitionTimingFunction: EASE_OUT,
 };
 
+/**
+ * First launch: three slides on what Travyy does, then sign in with Google. The app opens once
+ * signed in. Someone who has seen the slides (signed out, or a session that ran out) gets only
+ * the sign-in step.
+ */
 export function OnboardingScreen() {
+  const onboarded = useAppStore((s) => s.onboarded);
+  // Came through the slides just now: a first visit, not a return.
+  const [firstVisit] = useState(!onboarded);
+  if (onboarded && authEnabled) return <SignInStep returning={!firstVisit} />;
+  return <Slides />;
+}
+
+function Slides() {
   const styles = useStyles();
   const entrance = useEntrance('slide');
   const [step, setStep] = useState(0);
-  const addPlaces = useAppStore((s) => s.addPlaces);
   const completeOnboarding = useAppStore((s) => s.completeOnboarding);
   const isLast = step === STEPS.length - 1;
   const current = STEPS[step];
 
-  const finish = (withSamples: boolean) => {
-    if (withSamples) addPlaces(SAMPLE_PLACES);
-    track('onboarding_completed', { withSamples });
+  // Everyone starts with an empty map: the first spots are their own. Then the sign-in step.
+  const finish = () => {
+    track('onboarding_completed', {});
     completeOnboarding();
   };
 
@@ -84,16 +98,54 @@ export function OnboardingScreen() {
       </ScrollView>
       <View style={styles.footer}>
         {isLast ? (
-          <>
-            <Button title="Start with sample spots" iconName="sparkles" onPress={() => finish(true)} />
-            <Button title="Start empty" variant="ghost" onPress={() => finish(false)} />
-          </>
+          <Button title="Get started" iconName="arrow-forward" onPress={finish} />
         ) : (
           <>
             <Button title="Next" iconName="arrow-forward" onPress={() => setStep(step + 1)} />
             <Button title="Skip" variant="ghost" onPress={() => setStep(STEPS.length - 1)} />
           </>
         )}
+      </View>
+    </SafeAreaView>
+  );
+}
+
+function SignInStep({ returning }: { returning?: boolean }) {
+  const styles = useStyles();
+  const entrance = useEntrance('slide');
+  return (
+    <SafeAreaView style={styles.safe}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <View style={styles.brandBlock}>
+          <Text style={styles.brand}>travyy</Text>
+          <Text variant="caption" color="textSubtle">
+            The group trip app
+          </Text>
+        </View>
+        <Animated.View style={[styles.step, entrance]}>
+          <View style={styles.hero}>
+            <View style={styles.heroRing}>
+              <View style={styles.heroCore}>
+                <Icon name="location" size={52} color="onPrimary" />
+              </View>
+            </View>
+          </View>
+          <Text variant="hero" align="center">
+            {returning ? 'Welcome back' : 'Your map starts here'}
+          </Text>
+          <Text color="textMuted" align="center" style={styles.body}>
+            {returning
+              ? 'Sign in to see your saves, vaults and trips.'
+              : 'Sign in to keep your saves, vaults and trips safe, on every phone, and to build vaults with friends.'}
+          </Text>
+        </Animated.View>
+      </ScrollView>
+      <View style={styles.footer}>
+        <GoogleSignIn next="/" />
+        <Text variant="caption" color="textSubtle" align="center">
+          Free. No password: Google confirms it’s you.
+        </Text>
+        <PrivacyNote />
       </View>
     </SafeAreaView>
   );

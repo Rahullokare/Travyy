@@ -11,21 +11,35 @@ export const FREE_LIMITS = { trips: 1, aiImportsPerMonth: 15 } as const;
 
 export type Plan = 'free' | 'pass' | 'pro';
 
-type EntitlementState = Pick<AppState, 'isPro' | 'tripPasses' | 'passUntil' | 'aiImports' | 'trips'>;
+type EntitlementState = Pick<AppState, 'isPro' | 'tripPasses' | 'passUntil' | 'aiImports' | 'trips'> &
+  Partial<Pick<AppState, 'account'>>;
 
+/**
+ * This phone's plan combined with what the server says the signed-in account has. Either one is
+ * enough to unlock something, and AI use is the higher of the two counts: the server counts
+ * every phone's imports, the phone also counts ones made signed out. Until purchases are written
+ * by the server, a purchase made on this phone only lives here.
+ */
 export function entitlementsOf(state: EntitlementState, now = Date.now()) {
-  const passActive = state.passUntil > now;
-  const unlimitedAi = state.isPro || passActive;
-  const aiUsed = state.aiImports.month === monthKey(new Date(now)) ? state.aiImports.count : 0;
+  const account = state.account ?? {};
+  const month = monthKey(new Date(now));
+  const isPro = state.isPro || (account.isPro === true && (account.proUntil ?? Infinity) > now);
+  const passUntilAt = Math.max(state.passUntil, account.passUntil ?? 0);
+  const passActive = passUntilAt > now;
+  const unlimitedAi = isPro || passActive;
+  const aiUsed = Math.max(
+    state.aiImports.month === month ? state.aiImports.count : 0,
+    account.aiImports?.month === month ? account.aiImports.count : 0,
+  );
   // Trips added from a shared link are a gift from a friend, not a trip you planned.
   const planned = state.trips.filter((t) => !t.shared).length;
-  const tripsAllowed = FREE_LIMITS.trips + state.tripPasses;
-  const plan: Plan = state.isPro ? 'pro' : passActive ? 'pass' : 'free';
+  const tripsAllowed = FREE_LIMITS.trips + Math.max(state.tripPasses, account.tripPasses ?? 0);
+  const plan: Plan = isPro ? 'pro' : passActive ? 'pass' : 'free';
   return {
     plan,
-    isPro: state.isPro,
-    passUntil: passActive ? state.passUntil : undefined,
-    canCreateTrip: state.isPro || planned < tripsAllowed,
+    isPro,
+    passUntil: passActive ? passUntilAt : undefined,
+    canCreateTrip: isPro || planned < tripsAllowed,
     tripsPlanned: planned,
     tripsAllowed,
     canUseAi: unlimitedAi || aiUsed < FREE_LIMITS.aiImportsPerMonth,
@@ -43,7 +57,8 @@ export function useEntitlements(): Entitlements {
   const passUntil = useAppStore((s) => s.passUntil);
   const aiImports = useAppStore((s) => s.aiImports);
   const trips = useAppStore((s) => s.trips);
-  return entitlementsOf({ isPro, tripPasses, passUntil, aiImports, trips });
+  const account = useAppStore((s) => s.account);
+  return entitlementsOf({ isPro, tripPasses, passUntil, aiImports, trips, account });
 }
 
 /** For code that runs outside React (a mutation, a share handler). */

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "travyy-web",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "EXPO_NO_TELEMETRY=1 npx expo start --web --port 8081 < /dev/null"],
+      "port": 8081
+    }
+  ]
+}

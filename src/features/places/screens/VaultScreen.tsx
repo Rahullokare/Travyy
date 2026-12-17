@@ -8,6 +8,7 @@ import { useUserLocation } from '@/shared/lib/useUserLocation';
 import type { MapHandle } from '@/shared/map';
 import { makeStyles, radius, spacing } from '@/shared/theme';
 import {
+  Avatar,
   Button,
   Chip,
   ChipRow,
@@ -25,6 +26,7 @@ import { PlaceMapCard } from '../components/PlaceMapCard';
 import { SheetSpotList, type SpotSection } from '../components/SpotList';
 import { Monogram } from '../components/VaultCard';
 import { placeToMarker } from '../markers';
+import { addedByLine, peopleSummary, useVaultPeople, type VaultPerson } from '../people';
 import { categoryCounts, plural } from '../vault';
 import { ALL_VAULT_ID, LIKED_VAULT_ID, vaultSummary } from '../vaults';
 
@@ -50,6 +52,7 @@ export function VaultScreen({ id }: { id: string }) {
   const { canCreateTrip } = useEntitlements();
   const share = useAppStore((s) => s.shared[id]);
   const isShared = !!share;
+  const people = useVaultPeople(id, isShared);
   const [category, setCategory] = useState<Category>();
   const [selectedId, setSelectedId] = useState<string>();
   const mapRef = useRef<MapHandle>(null);
@@ -126,7 +129,7 @@ export function VaultScreen({ id }: { id: string }) {
           onPress={() => router.push({ pathname: '/vaults/[id]/share', params: { id: vault.id } })}
         />
       ) : null}
-      {vault.custom ? (
+      {vault.custom && !share?.viewer ? (
         <>
           <IconButton
             icon="add"
@@ -178,18 +181,28 @@ export function VaultScreen({ id }: { id: string }) {
           scale={0.98}
           style={styles.sharedRow}
           accessibilityRole="button"
-          onPress={() => router.push({ pathname: '/vaults/[id]/share', params: { id: vault.id } })}
+          accessibilityHint="Shows who's in this vault"
+          onPress={() => router.push({ pathname: '/vaults/[id]/people', params: { id: vault.id } })}
         >
-          <Icon name="people" size={16} color="success" />
+          {people.data?.people.length ? (
+            <Faces people={people.data.people} />
+          ) : (
+            <Icon name="people" size={16} color="success" />
+          )}
           <Text variant="caption" color="text" style={styles.flex} numberOfLines={1}>
-            {share.role === 'member'
-              ? `Shared with you · ${plural(share.people ?? 1, 'person', 'people')}`
-              : (share.people ?? 1) > 1
-                ? `Shared · ${plural(share.people ?? 1, 'person', 'people')}`
-                : 'Shared · waiting for friends to join'}
+            {people.data?.people.length
+              ? (share.people ?? 1) > 1
+                ? peopleSummary(people.data.people)
+                : 'Shared · waiting for friends to join'
+              : share.role === 'member'
+                ? `Shared with you · ${plural(share.people ?? 1, 'person', 'people')}`
+                : (share.people ?? 1) > 1
+                  ? `Shared · ${plural(share.people ?? 1, 'person', 'people')}`
+                  : 'Shared · waiting for friends to join'}
+            {share.viewer ? ' · view only' : ''}
           </Text>
           <Text variant="caption" color="primaryText" style={styles.bold}>
-            Invite
+            {(share.people ?? 1) > 1 ? 'People' : 'Invite'}
           </Text>
         </PressableScale>
       ) : null}
@@ -256,11 +269,36 @@ export function VaultScreen({ id }: { id: string }) {
       ) : (
         <SheetSpotList
           sections={sections}
-          // The section header already names the city.
-          subtitleFor={(p) => CATEGORY_META[p.category].label}
+          // The section header already names the city; in a shared vault, who added it.
+          subtitleFor={(p) =>
+            [CATEGORY_META[p.category].label, addedByLine(share?.links[p.id], people.data)]
+              .filter(Boolean)
+              .join(' · ')
+          }
         />
       )}
     </MapSheet>
+  );
+}
+
+/** Up to four faces, overlapping, then "+3". */
+function Faces({ people }: { people: VaultPerson[] }) {
+  const styles = useStyles();
+  const shown = people.slice(0, 4);
+  const more = people.length - shown.length;
+  return (
+    <View style={styles.faces}>
+      {shown.map((p, i) => (
+        <View key={p.userId} style={[styles.face, i > 0 && styles.faceOverlap]}>
+          <Avatar name={p.name} seed={p.username ?? p.userId} size={24} />
+        </View>
+      ))}
+      {more > 0 ? (
+        <View style={[styles.face, styles.faceOverlap, styles.more]}>
+          <Text style={styles.moreText}>+{more}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -291,4 +329,15 @@ const useStyles = makeStyles((t) => ({
     backgroundColor: t.colors.successSoft,
   },
   cardSlot: { width: '100%' },
+  faces: { flexDirection: 'row', alignItems: 'center' },
+  // A ring in the row's colour separates overlapping faces.
+  face: {
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: t.colors.successSoft,
+    backgroundColor: t.colors.surface,
+  },
+  faceOverlap: { marginLeft: -8 },
+  more: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
+  moreText: { fontSize: 11, fontWeight: '700', color: t.colors.textMuted },
 }));

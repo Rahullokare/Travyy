@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
 import type { NewPlace } from '@/domain/models';
-import { groupByCity, sanitize, useAppStore, visitRate } from '@/store';
+import { groupByCity, sanitize, useAppStore, useLedgerStore, visitRate } from '@/store';
 
 const place = (name: string, lat: number, lng: number, city = 'Lisbon'): NewPlace => ({
   name,
@@ -99,5 +99,44 @@ describe('sanitize (persisted state validation)', () => {
   it('handles empty or garbage storage', () => {
     expect(sanitize(undefined)).toEqual({});
     expect(sanitize('garbage')).toEqual({});
+  });
+});
+
+describe('appearance', () => {
+  it('is light until changed, and survives a reset', () => {
+    useAppStore.setState({ appearance: 'light' });
+    expect(useAppStore.getState().appearance).toBe('light');
+    useAppStore.getState().setAppearance('dark');
+    useAppStore.getState().reset();
+    expect(useAppStore.getState().appearance).toBe('dark');
+  });
+
+  it('falls back to light when stored data is missing or unreadable', () => {
+    expect(sanitize({}).appearance).toBe('light');
+    expect(sanitize({ appearance: 'purple' }).appearance).toBe('light');
+    expect(sanitize({ appearance: 'system' }).appearance).toBe('system');
+  });
+});
+
+describe('a phone holding another account’s data', () => {
+  it('can be cleared for the account signed in, without deleting anything in the other one', () => {
+    const store = useAppStore.getState;
+    store().completeOnboarding();
+    store().adoptAccount('main-account');
+    const [id] = store().addPlaces([
+      { name: 'Artjuna', lat: 15.6, lng: 73.8, category: 'cafe', sourcePlatform: 'manual' },
+    ]);
+    store().markPushed(store().sync.dirty, []);
+    useLedgerStore.getState().saveSetup('t1', { currency: 'INR', members: [] });
+
+    store().forgetOtherAccount();
+    expect(store().places).toEqual([]);
+    // Nothing queued to delete, and no owner: the next sync adopts whoever is signed in.
+    expect(store().sync).toEqual({ dirty: {}, deleted: [] });
+    expect(store().sync.deleted).not.toContain(id);
+    expect(useLedgerStore.getState().ledgers).toEqual({});
+    expect(useLedgerStore.getState().sync.deleted).toEqual([]);
+    // Onboarding isn't shown again.
+    expect(store().onboarded).toBe(true);
   });
 });

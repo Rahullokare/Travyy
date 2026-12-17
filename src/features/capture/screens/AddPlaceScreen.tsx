@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { CATEGORIES, CategorySchema, type Category, type LatLng } from '@/domain/models';
 import { CATEGORY_META } from '@/features/places/categories';
-import { customVaultSummaries } from '@/features/places/vaults';
+import { customVaultSummaries, editableVaults } from '@/features/places/vaults';
 import { track } from '@/shared/lib/analytics';
 import { haptics } from '@/shared/lib/platform';
 import { Map } from '@/shared/map';
@@ -45,8 +45,12 @@ export function AddPlaceScreen() {
   const addPlaces = useAppStore((s) => s.addPlaces);
   const addToVault = useAppStore((s) => s.addToVault);
   const vaults = useAppStore((s) => s.vaults);
+  const shared = useAppStore((s) => s.shared);
   const places = useAppStore((s) => s.places);
-  const yours = useMemo(() => customVaultSummaries(vaults, places), [vaults, places]);
+  const yours = useMemo(
+    () => customVaultSummaries(editableVaults(vaults, shared), places),
+    [vaults, shared, places],
+  );
 
   // Undefined until the person types or picks: until then the map's guess shows.
   const [typedName, setTypedName] = useState<string | undefined>(params.name?.trim() || undefined);

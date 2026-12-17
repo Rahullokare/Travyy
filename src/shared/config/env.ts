@@ -13,8 +13,11 @@ const EnvSchema = z.object({
   apiUrl: z.url().optional(),
   /** MapLibre style for the web map. OpenFreeMap is free and needs no key. */
   mapStyleUrl: z.url().default('https://tiles.openfreemap.org/styles/liberty'),
-  /** The same map at night, so a dark app doesn't open onto a bright white map. */
-  mapStyleUrlDark: z.url().default('https://tiles.openfreemap.org/styles/dark'),
+  /**
+   * The same map at night. Unset, the app uses its own night style (src/shared/map/darkMapStyle.json,
+   * OpenFreeMap's dark map recoloured to match the app).
+   */
+  mapStyleUrlDark: z.url().optional(),
   /** Supabase project for accounts. Optional: without it the app has no sign-in. The anon key is public. */
   supabaseUrl: z.url().optional(),
   supabaseAnonKey: z.string().min(20).optional(),
@@ -26,6 +29,8 @@ const EnvSchema = z.object({
   /** PostHog project key (public by design). Optional: without it analytics only logs in development. */
   posthogKey: z.string().min(1).optional(),
   posthogHost: z.url().default('https://us.i.posthog.com'),
+  /** Where people write about their data (privacy policy, account deletion). Shown in the app. */
+  contactEmail: z.email().optional(),
   appVariant: z.enum(['development', 'preview', 'production']).default('development'),
 });
 
@@ -43,6 +48,7 @@ function readEnv(): Env {
     bookingAid: process.env.EXPO_PUBLIC_BOOKING_AID || undefined,
     posthogKey: process.env.EXPO_PUBLIC_POSTHOG_KEY || undefined,
     posthogHost: process.env.EXPO_PUBLIC_POSTHOG_HOST?.replace(/\/$/, '') || undefined,
+    contactEmail: process.env.EXPO_PUBLIC_CONTACT_EMAIL || undefined,
     appVariant: Constants.expoConfig?.extra?.appVariant,
   });
   if (!parsed.success) {

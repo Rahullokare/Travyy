@@ -97,6 +97,14 @@ export function vaultSummary(id: string, vaults: Vault[], places: Place[]): Vaul
 }
 
 /** The vaults the person made (and joined), newest first, for the Vaults tab and the vault pickers. */
+/** Vaults you can add spots to: all of them except shared vaults you joined as a viewer. */
+export function editableVaults<V extends { id: string }>(
+  vaults: V[],
+  shared: Record<string, { viewer?: boolean }>,
+): V[] {
+  return vaults.some((v) => shared[v.id]?.viewer) ? vaults.filter((v) => !shared[v.id]?.viewer) : vaults;
+}
+
 export function customVaultSummaries(vaults: Vault[], places: Place[]): VaultSummary[] {
   return vaults.map((v) =>
     summarise(v.id, v.name, v.emoji ?? DEFAULT_VAULT_EMOJI, placesInVault(v, places), true),

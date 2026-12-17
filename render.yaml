@@ -25,6 +25,11 @@ services:
       # Public URL, not a secret; the server only reads the project's public signing keys.
       - key: SUPABASE_URL
         value: 'https://ukmpsstqitpztuciozog.supabase.co'
+      # Secret: lets the server count AI imports per account (supabase `ai_usage`) and delete
+      # accounts. Set it in the dashboard from Supabase → Project Settings → API keys. Never ship it
+      # in the app.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
       - key: GEOCODER_USER_AGENT
         value: 'Travyy/1.0 (replace with your contact email)'
       # AI extraction. Gemini and Groq have free tiers: set their keys in the dashboard
