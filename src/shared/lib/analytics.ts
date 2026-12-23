@@ -16,6 +16,7 @@ export type AnalyticsEvent =
   | { name: 'places_saved'; props: { count: number; platform: SourcePlatform } }
   | { name: 'pin_dropped'; props: { how: 'long_press' | 'pick' } }
   | { name: 'trip_created'; props: { days: number; stops: number } }
+  | { name: 'plan_edited'; props: { edit: 'add' | 'move' | 'remove'; stops: number } }
   | { name: 'place_visited'; props: { category: string } }
   | { name: 'place_liked'; props: { category: string } }
   | { name: 'vault_created'; props: { from: 'saves' | 'place' | 'capture' } }

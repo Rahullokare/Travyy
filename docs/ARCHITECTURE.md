@@ -229,6 +229,13 @@ The API runs on Render's free web service, defined in `render.yaml` (Node runtim
 - **The map follows dark mode** (OpenFreeMap `dark`, `EXPO_PUBLIC_MAP_STYLE_URL_DARK`), so a dark app no longer opens onto a white map.
 - **Brand assets and intro.** The icon, adaptive icon, favicon and splash mark are a white pin on terracotta, drawn by `scripts/make-icons.js` (they were still Expo's template images). After the native splash, `AnimatedSplash` drops the pin, ripples two rings and lifts away (about 1s, never blocking; a fade under Reduce Motion). The native splash uses the theme's page colours so the hand-off can't be seen.
 
+### 26. Day plans you can edit by hand
+*Decided 2026-12-23.* The planner's days are a starting point. "Edit" on a day moves a stop earlier, later or to another day, or removes it; "Add stops" (`/trip/[id]/add?day=`) picks from the saves that aren't in the trip yet. The rest of the plan stays as it was.
+- **An edit is plain data** (`PlanEdit` in `trips/dayPlan.ts`), applied by one store action, `editPlan`. It names places, never positions ("put B ahead of D on day 2"), so it still makes sense when the plan changed underneath it, and applying it twice does no more than once.
+- **Days are never dropped by an edit.** One emptied by hand stays, ready to be filled. "Re-plan days" does start from scratch, so it asks first.
+- **Removing a stop only changes the plan:** the place stays saved and its costs stay in Money (16).
+- **Buttons, not drag and drop:** they work with a screen reader, a mouse and a thumb, and need no gesture library, which would be a new native module.
+
 ### 23. The database: Postgres on Supabase, guarded by row-level security
 *Decided 2026-11-16.* The full reasoning, schema and build order are in `docs/BACKEND.md`. In short: the phone talks to Supabase directly, the database decides who sees what, and the Node API stays for AI and webhooks. The schema is in `supabase/migrations/`; `supabase/tests/` applies it to an in-process Postgres (PGlite, so no Docker and no Supabase project) and tries to break every access rule, in CI on every push. Nothing in the app uses the tables yet: sync of saved places is next.
 
