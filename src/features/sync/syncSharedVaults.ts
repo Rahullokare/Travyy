@@ -46,6 +46,8 @@ export interface SharedVaultsRemote {
   inviteToken(vaultId: string): Promise<string | undefined>;
   join(token: string): Promise<string>;
   leave(vaultId: string): Promise<void>;
+  /** The owner cancels the invite link; returns the new one's token. */
+  rotateInvite(vaultId: string): Promise<string>;
   /** Removes everyone and cancels the invite link. */
   stopSharing(vaultId: string): Promise<void>;
 }
@@ -57,6 +59,7 @@ const InfoRow = z.object({
   emoji: z.string().nullable(),
   created_at: z.string(),
   deleted_at: z.string().nullable(),
+  invite_token: z.string().optional(),
 });
 
 const SpotRow = z.object({
@@ -118,9 +121,20 @@ export async function syncSharedVaults(remote: SharedVaultsRemote): Promise<void
       store().unshareVault(id);
       continue;
     }
+    const people = 1 + (counts[id] ?? 0);
+    if (share.role === 'owner' && row.invite_token && row.invite_token !== share.inviteToken) {
+      if (people === 1) {
+        // You stopped sharing on another phone. The spots taken down with it are not removals: the
+        // vault stays as it is here, private again.
+        store().unshareVault(id);
+        continue;
+      }
+      // Someone was removed on another phone, which made a new link.
+      store().startSharing(id, row.invite_token);
+    }
     store().applySharedInfo(id, {
       ...(share.role === 'member' ? { name: row.name, emoji: row.emoji ?? undefined } : {}),
-      people: 1 + (counts[id] ?? 0),
+      people,
       viewer: viewing.has(id),
     });
   }

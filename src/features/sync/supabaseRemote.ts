@@ -34,7 +34,7 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
     async info(ids) {
       const { data, error } = await client
         .from('vaults')
-        .select('id, user_id, name, emoji, created_at, deleted_at')
+        .select('id, user_id, name, emoji, created_at, deleted_at, invite_token')
         .in('id', ids);
       if (error) throw error;
       return data ?? [];
@@ -104,7 +104,21 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
         .eq('user_id', userId);
       if (error) throw error;
     },
+    async rotateInvite(vaultId) {
+      const token = newToken();
+      const { data, error } = await client
+        .from('vaults')
+        .update({ invite_token: token })
+        .eq('id', vaultId)
+        .select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('Only the owner can change the invite link');
+      return token;
+    },
     async stopSharing(vaultId) {
+      // The new token goes first: it tells the owner's other phones that sharing stopped, so they
+      // don't take the spots coming down below for friends' removals.
+      await this.rotateInvite(vaultId);
       const { error } = await client.from('vault_members').delete().eq('vault_id', vaultId);
       if (error) throw error;
       // Sharing again later starts from what's in the vault then, not from these.
@@ -114,11 +128,6 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
         .eq('vault_id', vaultId)
         .is('deleted_at', null);
       if (spots) throw spots;
-      const { error: rotate } = await client
-        .from('vaults')
-        .update({ invite_token: newToken() })
-        .eq('id', vaultId);
-      if (rotate) throw rotate;
     },
   };
 }

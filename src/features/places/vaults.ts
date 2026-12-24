@@ -41,6 +41,34 @@ export function likedPlaces(places: Place[]): Place[] {
   return places.filter((p) => p.likedAt).sort((a, b) => (b.likedAt ?? 0) - (a.likedAt ?? 0));
 }
 
+/**
+ * What ticking and unticking spots changes in a vault. Read against the vault as it is now, so a spot
+ * that arrived from a friend meanwhile is never taken for one the person unticked.
+ */
+export function pickChanges(placeIds: string[], picks: ReadonlyMap<string, boolean>) {
+  const inVault = new Set(placeIds);
+  const picked = [...picks];
+  return {
+    added: picked.filter(([id, on]) => on && !inVault.has(id)).map(([id]) => id),
+    removed: picked.filter(([id, on]) => !on && inVault.has(id)).map(([id]) => id),
+    isChosen: (id: string) => picks.get(id) ?? inVault.has(id),
+  };
+}
+
+/** The question before deleting a spot: it also leaves the shared vaults you can edit, for everyone. */
+export function deleteSpotMessage(
+  place: Pick<Place, 'id' | 'name'>,
+  vaults: Vault[],
+  shared: Record<string, { viewer?: boolean }>,
+): string {
+  const names = vaultsWith(vaults, place.id)
+    .filter((v) => shared[v.id] && !shared[v.id].viewer)
+    .map((v) => v.name);
+  if (!names.length) return place.name;
+  const where = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  return `${place.name} is also in ${where}, shared with friends. Deleting it takes it out for everyone.`;
+}
+
 /** The vaults a place is in, for its detail screen. */
 export function vaultsWith(vaults: Vault[], placeId: string): Vault[] {
   return vaults.filter((v) => v.placeIds.includes(placeId));

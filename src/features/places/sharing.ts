@@ -39,14 +39,14 @@ export function inviteUrl(token: string, base = webBase()): string {
  */
 export async function inviteToVault(vaultId: string): Promise<string> {
   const api = await remote();
-  const share = useAppStore.getState().shared[vaultId];
-  if (share?.inviteToken) return inviteUrl(share.inviteToken);
+  // Even when it's shared already: the link changes when someone is removed, maybe on another phone,
+  // and the sync is what notices that sharing was stopped there.
   await syncNow();
   const token = await api.inviteToken(vaultId);
   if (!token)
     throw new SharingError('Couldn’t reach Travyy to make the invite. Check your connection and try again.');
   // Someone who joined can pass the link on; only the owner's vault becomes "shared by me".
-  if (share?.role !== 'member') {
+  if (!useAppStore.getState().shared[vaultId]) {
     useAppStore.getState().startSharing(vaultId, token);
     void syncNow();
   }

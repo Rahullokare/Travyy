@@ -123,6 +123,40 @@ describe('roles', () => {
     );
   });
 
+  it('survive leaving: a viewer who rejoins is still a viewer, until the owner says otherwise', async () => {
+    const token = (await as(ASHA, 'select invite_token from vaults where id = $1', [VAULT])).rows[0]
+      .invite_token;
+    const cara = async () => (await people(ASHA)).find((p) => p.name === 'Cara')?.role;
+    const leave = (user: string) =>
+      as(user, 'delete from vault_members where vault_id = $1 and user_id = $2', [VAULT, CARA]);
+    // Cara left as a viewer in the test above.
+    await as(CARA, 'select join_vault($1)', [token]);
+    assert.equal(await cara(), 'viewer');
+    await leave(CARA);
+    await as(CARA, 'select join_vault($1)', [token]);
+    await as(CARA, 'select join_vault($1)', [token]);
+    assert.equal(await cara(), 'viewer');
+
+    // Made an editor: leaving and coming back keeps that.
+    await as(ASHA, `update vault_members set role = 'editor' where vault_id = $1 and user_id = $2`, [
+      VAULT,
+      CARA,
+    ]);
+    await leave(CARA);
+    await as(CARA, 'select join_vault($1)', [token]);
+    assert.equal(await cara(), 'editor');
+
+    // Removed by the owner and invited again: a fresh start.
+    await as(ASHA, `update vault_members set role = 'viewer' where vault_id = $1 and user_id = $2`, [
+      VAULT,
+      CARA,
+    ]);
+    await leave(ASHA);
+    await as(CARA, 'select join_vault($1)', [token]);
+    assert.equal(await cara(), 'editor');
+    await assert.rejects(as(CARA, 'select * from private.vault_left_as_viewer'), /permission denied/);
+  });
+
   it('start as editor for anyone who joins by link', async () => {
     const token = (await as(ASHA, 'select invite_token from vaults where id = $1', [VAULT])).rows[0]
       .invite_token;

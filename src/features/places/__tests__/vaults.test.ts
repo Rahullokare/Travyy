@@ -6,8 +6,10 @@ import { sanitize, useAppStore } from '@/store';
 import {
   ALL_VAULT_ID,
   customVaultSummaries,
+  deleteSpotMessage,
   editableVaults,
   LIKED_VAULT_ID,
+  pickChanges,
   placesInVault,
   vaultSummaries,
   vaultSummary,
@@ -28,6 +30,38 @@ const store = useAppStore.getState;
 beforeEach(() => {
   useAppStore.setState({ sync: { dirty: {}, deleted: [] }, vaultSync: { dirty: {}, deleted: [] } });
   store().reset();
+});
+
+describe('ticking spots for a vault', () => {
+  it('never takes out a spot that arrived while the screen was open', () => {
+    const picks = new Map([
+      ['mine', true],
+      ['old', false],
+    ]);
+    const { added, removed, isChosen } = pickChanges(['from-friend', 'old', 'kept'], picks);
+    expect(added).toEqual(['mine']);
+    expect(removed).toEqual(['old']);
+    expect(['from-friend', 'kept', 'mine', 'old'].map(isChosen)).toEqual([true, true, true, false]);
+  });
+
+  it('changes nothing for a tick undone, or a spot a friend added too', () => {
+    expect(pickChanges(['a'], new Map([['b', false]]))).toMatchObject({ added: [], removed: [] });
+    expect(pickChanges(['a'], new Map([['a', true]]))).toMatchObject({ added: [], removed: [] });
+  });
+});
+
+describe('deleting a spot', () => {
+  const vault = (id: string, name: string) => ({ id, name, placeIds: ['p'], createdAt: 0, updatedAt: 0 });
+  const place = { id: 'p', name: 'Artjuna' };
+
+  it('warns when it leaves a shared vault for everyone, and only then', () => {
+    const vaults = [vault('v1', 'Goa weekend'), vault('v2', 'Mine'), vault('v3', 'Cafés')];
+    expect(deleteSpotMessage(place, vaults, {})).toBe('Artjuna');
+    expect(deleteSpotMessage(place, vaults, { v1: { viewer: true } })).toBe('Artjuna');
+    expect(deleteSpotMessage(place, vaults, { v1: {}, v3: {} })).toBe(
+      'Artjuna is also in Goa weekend and Cafés, shared with friends. Deleting it takes it out for everyone.',
+    );
+  });
 });
 
 describe('custom vaults', () => {
