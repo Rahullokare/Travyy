@@ -31,7 +31,7 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: GEOCODER_USER_AGENT
-        value: 'Travyy/1.0 (replace with your contact email)'
+        value: 'Travyy/1.0 (+https://travyy.netlify.app)'
       # AI extraction. Gemini and Groq have free tiers: set their keys in the dashboard
       # (Render asks for sync: false values on first deploy). Without any key, places are
       # extracted on the phone. Claude is optional and paid per use.

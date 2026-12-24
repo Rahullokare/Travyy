@@ -37,6 +37,8 @@ export type PurchaseResult =
 export interface BillingProvider {
   /** True when no money changes hands. The paywall says so. */
   readonly preview: boolean;
+  /** False when this build can't sell anything yet: the paywall then shows no prices or buy button. */
+  readonly open: boolean;
   products(): Promise<Product[]>;
   purchase(id: ProductId): Promise<PurchaseResult>;
   /** Re-applies past purchases on a new phone. Resolves to whether anything was found. */
@@ -102,9 +104,10 @@ export function grant(id: ProductId) {
 
 const previewBilling: BillingProvider = {
   preview: true,
+  open: env.appVariant !== 'production',
   products: async () => catalogue(),
   purchase: async (id) => {
-    if (env.appVariant === 'production') {
+    if (!previewBilling.open) {
       return {
         status: 'unavailable',
         message: 'Purchases open soon. Everything on the free plan keeps working.',

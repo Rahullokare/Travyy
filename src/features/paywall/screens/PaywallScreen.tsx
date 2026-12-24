@@ -28,6 +28,19 @@ const HEADLINE: Record<Reason, { title: string; body: string }> = {
   },
 };
 
+/** The same, in a build that can't sell anything yet: say what the limit is, offer nothing. */
+const NOT_OPEN: typeof HEADLINE = {
+  trip: {
+    title: 'One planned trip for now',
+    body: `The free plan includes ${FREE_LIMITS.trips} planned trip. Delete it to plan another; trips friends share with you don’t count.`,
+  },
+  ai: {
+    title: 'That’s this month’s AI imports',
+    body: `You’ve used all ${FREE_LIMITS.aiImportsPerMonth}. You can still save from links: Travyy reads the caption on your phone instead.`,
+  },
+  profile: { title: 'More is coming', body: 'This is what paid plans will add.' },
+};
+
 const PERKS: { icon: IconName; title: string; sub: string }[] = [
   { icon: 'calendar', title: 'Unlimited planned trips', sub: 'Every city, day by day, routed on foot' },
   { icon: 'sparkles', title: 'Unlimited AI imports', sub: 'Reads the caption, the cover and the video' },
@@ -84,49 +97,51 @@ export function PaywallScreen({ reason: rawReason }: { reason?: string }) {
           <Text variant="overline" color="primaryText">
             {isPro ? 'You’re on Pro' : plan === 'pass' ? 'Trip Pass active' : 'Travyy Pro'}
           </Text>
-          <Text variant="hero">{HEADLINE[reason].title}</Text>
-          <Text color="textMuted">{HEADLINE[reason].body}</Text>
+          <Text variant="hero">{(billing.open ? HEADLINE : NOT_OPEN)[reason].title}</Text>
+          <Text color="textMuted">{(billing.open ? HEADLINE : NOT_OPEN)[reason].body}</Text>
         </View>
 
-        <View style={styles.plans} accessibilityRole="radiogroup">
-          {products.map((p) => {
-            const on = current.id === p.id;
-            return (
-              <PressableScale
-                key={p.id}
-                scale={0.98}
-                onPress={() => {
-                  if (!on) haptics.selection();
-                  setSelected(p.id);
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`${p.title}, ${p.price} ${p.period}. ${p.detail}`}
-                style={[styles.plan, on && styles.planOn]}
-              >
-                <Icon
-                  name={on ? 'radio-button-on' : 'radio-button-off'}
-                  color={on ? 'primary' : 'textSubtle'}
-                />
-                <View style={styles.flex}>
-                  <View style={styles.planTitle}>
-                    <Text variant="bodyStrong">{p.title}</Text>
-                    {p.badge ? <Text style={styles.badge}>{p.badge}</Text> : null}
+        {billing.open ? (
+          <View style={styles.plans} accessibilityRole="radiogroup">
+            {products.map((p) => {
+              const on = current.id === p.id;
+              return (
+                <PressableScale
+                  key={p.id}
+                  scale={0.98}
+                  onPress={() => {
+                    if (!on) haptics.selection();
+                    setSelected(p.id);
+                  }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${p.title}, ${p.price} ${p.period}. ${p.detail}`}
+                  style={[styles.plan, on && styles.planOn]}
+                >
+                  <Icon
+                    name={on ? 'radio-button-on' : 'radio-button-off'}
+                    color={on ? 'primary' : 'textSubtle'}
+                  />
+                  <View style={styles.flex}>
+                    <View style={styles.planTitle}>
+                      <Text variant="bodyStrong">{p.title}</Text>
+                      {p.badge ? <Text style={styles.badge}>{p.badge}</Text> : null}
+                    </View>
+                    <Text variant="caption">{p.detail}</Text>
                   </View>
-                  <Text variant="caption">{p.detail}</Text>
-                </View>
-                <View style={styles.priceCol}>
-                  <Text variant="heading" style={styles.tabular}>
-                    {p.price}
-                  </Text>
-                  <Text variant="caption" color="textSubtle">
-                    {p.period}
-                  </Text>
-                </View>
-              </PressableScale>
-            );
-          })}
-        </View>
+                  <View style={styles.priceCol}>
+                    <Text variant="heading" style={styles.tabular}>
+                      {p.price}
+                    </Text>
+                    <Text variant="caption" color="textSubtle">
+                      {p.period}
+                    </Text>
+                  </View>
+                </PressableScale>
+              );
+            })}
+          </View>
+        ) : null}
 
         <View style={styles.perks}>
           {PERKS.map((p) => (
@@ -155,13 +170,24 @@ export function PaywallScreen({ reason: rawReason }: { reason?: string }) {
         </View>
       </ScreenScroll>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-        <Button title={current.cta} loading={busy} onPress={purchase} />
-        {billing.preview ? (
-          <Text variant="caption" color="textSubtle" align="center">
-            Preview build: nothing is charged, and the plan unlocks on this device only.
-          </Text>
-        ) : null}
-        <Button title="Restore purchases" variant="ghost" size="sm" onPress={restore} />
+        {billing.open ? (
+          <>
+            <Button title={current.cta} loading={busy} onPress={purchase} />
+            {billing.preview ? (
+              <Text variant="caption" color="textSubtle" align="center">
+                Preview build: nothing is charged, and the plan unlocks on this device only.
+              </Text>
+            ) : null}
+            <Button title="Restore purchases" variant="ghost" size="sm" onPress={restore} />
+          </>
+        ) : (
+          <>
+            <Button title="Got it" onPress={close} />
+            <Text variant="caption" color="textSubtle" align="center">
+              Paid plans aren’t open yet. Everything on the free plan keeps working.
+            </Text>
+          </>
+        )}
       </View>
     </SafeAreaView>
   );

@@ -57,6 +57,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     permissions: ['ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'],
+    // Expo's template adds these and Travyy uses none of them. Drawing over other apps is only for
+    // the developer menu, so development builds keep it.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      ...(variant === 'development' ? [] : ['android.permission.SYSTEM_ALERT_WINDOW']),
+    ],
     // Shared links open the app instead of the browser. `autoVerify` makes Android check the
     // site's assetlinks.json at install; without a match the link opens in the browser.
     intentFilters: [

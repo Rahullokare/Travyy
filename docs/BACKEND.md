@@ -106,7 +106,7 @@ Both steps are safe to repeat, so a failed delete can be retried. Without the ke
 
 ## Applying the schema
 
-All migrations up to `20261127010000_ai_usage_counter.sql` are applied to the hosted project (2026-11-27). To apply new ones, from the `Travyy` folder:
+All migrations up to `20261205000000_delete_account.sql` are applied to the hosted project (checked 2026-12-24). To apply new ones, from the `Travyy` folder:
 
 ```bash
 npx supabase login

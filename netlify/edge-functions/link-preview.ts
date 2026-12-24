@@ -19,7 +19,7 @@ export interface LinkPreview {
 
 const DEFAULT_PREVIEW: LinkPreview = {
   title: 'Travyy: plan the trip together',
-  description: 'Save spots from reels, plan the days together and split the costs. Free, no account needed.',
+  description: 'Save spots from reels, plan the days together and split the costs. Free.',
   image: '/og/default.png',
 };
 

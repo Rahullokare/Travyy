@@ -2,8 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { Category } from '@/domain/models';
-import { deleteAccount } from '@/features/auth/deleteAccount';
 import { authEnabled, signOut, useSession } from '@/features/auth/session';
+import { useDeleteAccount } from '@/features/auth/useDeleteAccount';
 import { CATEGORY_META } from '@/features/places/categories';
 import { leaveJoinedVaults } from '@/features/places/sharing';
 import { leaveJoinedTrips } from '@/features/trips/sharing';
@@ -332,7 +332,7 @@ function AccountCard() {
 function DeleteAccountRow() {
   const styles = useStyles();
   const session = useSession();
-  const [deleting, setDeleting] = useState(false);
+  const { deleting, start } = useDeleteAccount();
   if (!session) return null;
   return (
     <>
@@ -342,29 +342,7 @@ function DeleteAccountRow() {
         accessibilityState={{ busy: deleting, disabled: deleting }}
         disabled={deleting}
         style={({ pressed }) => [styles.settingRow, pressed && styles.pressed]}
-        onPress={async () => {
-          if (
-            !(await confirm({
-              title: 'Delete your account?',
-              message:
-                'This deletes your account and everything in it, on every phone: your saves, vaults, trips, costs and profile. Vaults and trips you made are deleted for the people in them too. On trips other people made, your name stays on their costs. This can’t be undone.',
-              confirmText: 'Delete account',
-              destructive: true,
-            }))
-          )
-            return;
-          setDeleting(true);
-          try {
-            await deleteAccount();
-          } catch (error) {
-            setDeleting(false);
-            notify('Couldn’t delete your account', error instanceof Error ? error.message : undefined);
-            return;
-          }
-          await signOut();
-          useAppStore.getState().forgetOtherAccount();
-          notify('Your account is deleted', 'Everything in it is gone. Thanks for trying Travyy.');
-        }}
+        onPress={start}
       >
         <Icon name="person-remove-outline" size={20} color="danger" />
         <Text variant="bodyStrong" color="danger" style={styles.flex}>
