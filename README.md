@@ -44,6 +44,8 @@ On a phone there are two options:
 | `npm run check` | Typecheck + lint + format check + tests (what CI runs) |
 | `npm test` / `npm run test:watch` | Jest + React Native Testing Library |
 | `npm run format` | Prettier |
+| `.claude/skills/verify/checks.sh` | Everything CI checks: app, server and database, side by side |
+| `node .claude/skills/verify/walkthrough.js` | Uses the real web build like a tester would: sign in, save a place, share a trip |
 | `npm run doctor` | `expo-doctor` dependency/config diagnostics |
 
 ## Features
@@ -57,12 +59,13 @@ On a phone there are two options:
 - **Auto trip planner:** groups spots by neighbourhood into balanced days and orders each day as a walking route, then hands off to Google Maps.
 - **Saved spots nearby:** a banner when you're close to something you saved.
 - **Visited tracking, visit-rate stats and a travel-personality card.**
-- **Share a trip as a link** that opens on a map in any browser, with one tap to add it to the visitor's own Travyy. No account or server involved: the plan travels inside the link. Falls back to text with map links.
+- **Share a trip as a link** that opens on a map in any browser, with one tap to add it to the visitor's own Travyy. No server involved: the plan travels inside the link. Falls back to text with map links.
 - **Split costs** per trip in any currency, offline, with no limits (see `docs/ARCHITECTURE.md`, 16).
 - **Book ahead:** partner links for tickets, tours and stays on saved places and trips, labelled as such.
 - **Plans:** saving, splitting and sharing are free without limits; the free plan includes 15 AI imports a month and one planned trip; Trip Pass and Pro lift those. Purchases run in preview mode until store billing is connected.
 - **Light and dark mode**, accessible labels and roles, responsive layouts.
-- **Local-first:** works without an account. Data is validated and versioned on the device.
+- **Your account:** the app opens after signing in with Google, and keeps saves, vaults and trips in step across phones. Links shared with you open without one.
+- **Local-first:** everything works offline once you're signed in. Data is validated and versioned on the device.
 
 ## Configuration
 
@@ -72,7 +75,7 @@ Copy `.env.example` to `.env.local`:
 |---|---|
 | `EXPO_PUBLIC_API_URL` | Travyy API for AI extraction (optional; without it extraction runs on-device) |
 | `EXPO_PUBLIC_MAP_STYLE_URL` | MapLibre style for the web map (defaults to OpenFreeMap, free, no key) |
-| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase project for sign-in (optional; without them the app has no accounts). The anon key is public by design; never use the `service_role` key |
+| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Supabase project for sign-in, which the app requires. A build without them has no accounts and opens straight away. The anon key is public by design; never use the `service_role` key |
 | `EXPO_PUBLIC_WEB_URL` | Where the web build is hosted, so phones can share a trip as a link (optional; without it phones share text) |
 | `EXPO_PUBLIC_GYG_PARTNER_ID`, `EXPO_PUBLIC_BOOKING_AID` | GetYourGuide and Booking.com partner IDs for booking links (optional; links work without them, unpaid) |
 | `EXPO_PUBLIC_POSTHOG_KEY`, `EXPO_PUBLIC_POSTHOG_HOST` | PostHog project for product analytics (optional; off without a key) |
@@ -179,7 +182,7 @@ EAS profiles are in `eas.json`:
 npx eas-cli@latest build --profile development --platform android
 ```
 
-iOS builds need an Apple Developer account. EAS registers the app group the share extension uses (`group.<bundle id>`) automatically.
+For Google Play, follow [`docs/PLAY_CLOSED_TEST.md`](docs/PLAY_CLOSED_TEST.md). iOS builds need an Apple Developer account. EAS registers the app group the share extension uses (`group.<bundle id>`) automatically.
 
 ### Testing "Share to Travyy" on a phone
 

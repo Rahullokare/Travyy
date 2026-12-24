@@ -188,6 +188,8 @@ function RootNavigator() {
         <Stack.Screen name="sign-in" options={modal('')} />
         {/* The privacy policy: linked from sign-in, Profile and the app stores, so open in any state. */}
         <Stack.Screen name="privacy" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
+        {/* Deleting an account from a browser: Google Play links to it, so it's open in any state. */}
+        <Stack.Screen name="delete-account" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         {/* Share-extension landing route: reachable before onboarding so first-launch shares aren't lost. */}
         <Stack.Screen name="expo-sharing" options={{ headerShown: false, animation: 'none' }} />
         {/* A trip shared as a link: the first thing a friend sees, so it's open before onboarding too. */}

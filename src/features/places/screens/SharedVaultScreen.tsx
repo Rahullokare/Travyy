@@ -134,7 +134,7 @@ export function SharedVaultScreen({ data }: { data?: string }) {
       <View style={styles.footerInner}>
         <Button title="Add to my Travyy" iconName="add-circle" loading={added} onPress={add} />
         <Text variant="caption" color="textSubtle" align="center">
-          Free. No account needed. Spots you’ve already saved aren’t doubled.
+          Free. Sign in with Google to keep it. Spots you’ve already saved aren’t doubled.
         </Text>
       </View>
     </View>

@@ -92,13 +92,20 @@ export function categoryFromOsm(hit: Pick<Hit, 'category' | 'type' | 'addresstyp
   return undefined;
 }
 
+/** To 0.1° (about 10 km): enough to rank results nearby without telling the geocoder where someone is. */
+const roughly = ({ lat, lng }: LatLng): LatLng => ({
+  lat: Math.round(lat * 10) / 10,
+  lng: Math.round(lng * 10) / 10,
+});
+
 async function searchHits(
   query: string,
   options: { near?: LatLng; limit?: number; signal?: AbortSignal } = {},
 ): Promise<Hit[]> {
-  const { near, limit = 8, signal } = options;
+  const { limit = 8, signal } = options;
+  const near = options.near && roughly(options.near);
   const viewbox = near
-    ? `&viewbox=${near.lng - 0.3},${near.lat + 0.3},${near.lng + 0.3},${near.lat - 0.3}`
+    ? `&viewbox=${[near.lng - 0.3, near.lat + 0.3, near.lng + 0.3, near.lat - 0.3].map((n) => n.toFixed(1))}`
     : '';
   const json = await politeGet(
     `/search?format=jsonv2&addressdetails=1&limit=${limit}${viewbox}&q=${encodeURIComponent(query)}`,

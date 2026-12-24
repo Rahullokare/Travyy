@@ -2,7 +2,7 @@
  * Travyy's privacy policy, in plain words. It has to match what the app really does: when a
  * feature starts sending something new somewhere, update this and `PRIVACY_UPDATED`.
  */
-export const PRIVACY_UPDATED = '4 December 2026';
+export const PRIVACY_UPDATED = '24 December 2026';
 
 export interface PolicySection {
   title: string;
@@ -46,10 +46,10 @@ export function privacySections(contactEmail: string | undefined): PolicySection
         '• Supabase stores your account and saves, and handles sign-in.',
         '• Google signs you in.',
         '• When you share a reel or link to Travyy, our server reads the link’s public caption and asks an AI service (Google Gemini, Groq or Anthropic Claude) to find the places in it. We send the caption and link, not your account details.',
-        '• OpenStreetMap (Nominatim) finds a place’s address and map pin from its name.',
+        '• OpenStreetMap (Nominatim) finds a place’s address and map pin from its name, or the name of a spot you drop a pin on.',
         '• Wikipedia supplies photos of well-known places.',
         '• OpenFreeMap draws the map.',
-        '• Frankfurter supplies exchange rates for trip expenses.',
+        '• Frankfurter and jsDelivr supply exchange rates for trip expenses.',
         '• PostHog counts how the app is used (for example “a spot was saved”), with a random ID instead of your name or email, so we can see what works.',
         'Our server is hosted on Render and the website on Netlify, which see ordinary request details such as IP addresses.',
       ],
@@ -57,7 +57,8 @@ export function privacySections(contactEmail: string | undefined): PolicySection
     {
       title: 'Your location',
       body: [
-        'If you allow it, Travyy uses your location only on your phone, to show where you are on the map. It isn’t sent to us or stored in your account.',
+        'If you allow it, Travyy uses your location on your phone to show where you are on the map and which saved spots are near you. It isn’t sent to us or stored in your account.',
+        'When you search for a place, OpenStreetMap gets the rough area you’re in (to about 10 km), so results near you come first. The part of the map you look at is loaded from OpenFreeMap.',
       ],
     },
     {
@@ -77,7 +78,7 @@ export function privacySections(contactEmail: string | undefined): PolicySection
       body: [
         '• Profile › Reset all data deletes your saves from this phone and your account.',
         '• Leave or stop sharing a vault at any time from its People screen.',
-        '• Profile › Delete account deletes your account and everything in it straight away: your saves, vaults, trips, costs, profile and usage counts, on every phone. Vaults you made are deleted for the people in them too. On trips other people made, your name stays on their costs as a plain name, no longer linked to you.',
+        '• Profile › Delete account, or the /delete-account page on our website, deletes your account and everything in it straight away: your saves, vaults, trips, costs, profile and usage counts, on every phone. Vaults you made are deleted for the people in them too. On trips other people made, your name stays on their costs as a plain name, no longer linked to you.',
         `• To get a copy of your data, or if you can’t sign in to delete your account, ${writeTo}. We’ll do it within 30 days.`,
       ],
     },
