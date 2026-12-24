@@ -46,6 +46,11 @@ export function ProfileScreen() {
   const forgetOtherAccount = useAppStore((s) => s.forgetOtherAccount);
   const { plan, aiImportsLeft, tripsPlanned, tripsAllowed, passUntil } = useEntitlements();
 
+  const tripsText =
+    tripsAllowed === undefined
+      ? 'plan as many trips as you like'
+      : `${tripsPlanned} of ${tripsAllowed} trip${tripsAllowed === 1 ? '' : 's'} planned`;
+
   const visited = places.filter((p) => p.visitedAt).length;
   const rate = visitRate(places);
   const countries = new Set(places.map((p) => p.country).filter(Boolean)).size;
@@ -110,8 +115,8 @@ export function ProfileScreen() {
                 {plan === 'pro'
                   ? 'Unlimited trips and AI imports. Thanks for supporting an indie app.'
                   : plan === 'pass'
-                    ? `Unlimited AI imports until ${new Date(passUntil ?? 0).toLocaleDateString()} · ${tripsPlanned} of ${tripsAllowed} trips planned`
-                    : `${aiImportsLeft} of ${FREE_LIMITS.aiImportsPerMonth} AI imports left this month · ${tripsPlanned} of ${tripsAllowed} trip${tripsAllowed === 1 ? '' : 's'} planned`}
+                    ? `Unlimited AI imports until ${new Date(passUntil ?? 0).toLocaleDateString()} · ${tripsText}`
+                    : `${aiImportsLeft} of ${FREE_LIMITS.aiImportsPerMonth} AI imports left this month · ${tripsText}`}
               </Text>
             </View>
           </View>

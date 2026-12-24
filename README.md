@@ -62,7 +62,7 @@ On a phone there are two options:
 - **Share a trip as a link** that opens on a map in any browser, with one tap to add it to the visitor's own Travyy. No server involved: the plan travels inside the link. Falls back to text with map links.
 - **Split costs** per trip in any currency, offline, with no limits (see `docs/ARCHITECTURE.md`, 16).
 - **Book ahead:** partner links for tickets, tours and stays on saved places and trips, labelled as such.
-- **Plans:** saving, splitting and sharing are free without limits; the free plan includes 15 AI imports a month and one planned trip; Trip Pass and Pro lift those. Purchases run in preview mode until store billing is connected.
+- **Plans:** saving, splitting and sharing are free without limits; the free plan includes 15 AI imports a month and one planned trip; Trip Pass and Pro lift those. Purchases run in preview mode until store billing is connected; until then no build limits trips.
 - **Light and dark mode**, accessible labels and roles, responsive layouts.
 - **Your account:** the app opens after signing in with Google, and keeps saves, vaults and trips in step across phones. Links shared with you open without one.
 - **Local-first:** everything works offline once you're signed in. Data is validated and versioned on the device.

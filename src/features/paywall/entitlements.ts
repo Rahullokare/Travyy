@@ -1,11 +1,13 @@
 import { monthKey, useAppStore, type AppState } from '@/store';
+import { billing } from './billing';
 
 /**
  * What each plan allows. Screens ask these questions and never read `isPro` themselves, so the
  * plans can change here without touching a screen. See docs/RESEARCH.md (4. Monetisation).
  *
  * Saving spots and splitting costs are never limited: they're how the app spreads. The free plan
- * limits what costs money to run (AI imports) and what's worth paying for (a second trip).
+ * limits what costs money to run (AI imports) and what's worth paying for (a second trip). The trip
+ * limit waits for real billing: while purchases are a preview, everyone plans as many as they like.
  */
 export const FREE_LIMITS = { trips: 1, aiImportsPerMonth: 15 } as const;
 
@@ -34,14 +36,17 @@ export function entitlementsOf(state: EntitlementState, now = Date.now()) {
   // Trips added from a shared link, or a friend's trip you joined, aren't trips you planned.
   const joined = (id: string) => (state.tripShares?.[id]?.role ?? 'owner') !== 'owner';
   const planned = state.trips.filter((t) => !t.shared && !joined(t.id)).length;
-  const tripsAllowed = FREE_LIMITS.trips + Math.max(state.tripPasses, account.tripPasses ?? 0);
+  const tripsAllowed = !billing.preview
+    ? FREE_LIMITS.trips + Math.max(state.tripPasses, account.tripPasses ?? 0)
+    : undefined;
   const plan: Plan = isPro ? 'pro' : passActive ? 'pass' : 'free';
   return {
     plan,
     isPro,
     passUntil: passActive ? passUntilAt : undefined,
-    canCreateTrip: isPro || planned < tripsAllowed,
+    canCreateTrip: isPro || tripsAllowed === undefined || planned < tripsAllowed,
     tripsPlanned: planned,
+    /** Undefined when there's no limit for now. */
     tripsAllowed,
     canUseAi: unlimitedAi || aiUsed < FREE_LIMITS.aiImportsPerMonth,
     aiImportsUsed: aiUsed,
