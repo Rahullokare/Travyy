@@ -4,9 +4,11 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { countryCodeOf } from '@/domain/countries';
 import {
+  MemberSchema,
   PlaceSchema,
   TripSchema,
   VaultSchema,
+  type Member,
   type NewPlace,
   type Place,
   type Trip,
@@ -49,6 +51,8 @@ export interface AppState {
   shared: Record<string, SharedVault>;
   /** The same bookkeeping for trips and their plans. Their costs are queued in the ledger store. */
   tripSync: VaultSyncState;
+  /** Trips friends are on together, by trip id. See features/sync/syncSharedTrips.ts. */
+  tripShares: Record<string, TripShare>;
   /** The person's own name, as friends see it on shared trips. Backed up to `profiles`. */
   profile: ProfileState;
   /**
@@ -105,6 +109,26 @@ export interface SharedVault {
   people?: number;
   /** Joined as a viewer: sees the spots, can't add or take any out. Only a member can be one. */
   viewer?: boolean;
+}
+
+export type TripRole = 'owner' | 'editor' | 'viewer';
+
+/** This phone's side of a trip shared with friends. */
+export interface TripShare {
+  role: TripRole;
+  /** People with an account on it, the owner included, as of the last sync. */
+  people: number;
+  /**
+   * Local place id → the id its stop has on the server, for stops someone else added. Saved places
+   * are private, so each phone keeps its own copy under its own id. No entry: the ids are the same.
+   */
+  links: Record<string, string>;
+  /** Stops not shown because another stop is the same place here: server id → the one shown. */
+  twins: Record<string, string>;
+  /** The trip as this phone and the server last agreed on it, stops by server id. */
+  base?: { name: string; city: string; days: string[][] };
+  /** Everyone on the trip, for setting up its costs. Not for viewers. */
+  members?: Member[];
 }
 
 /** A spot that arrived from someone else in a shared vault. */
@@ -180,6 +204,16 @@ export interface AppActions {
   markTripsPushed: (pushed: Record<string, number>, deleted: string[]) => void;
   /** Trips from the backup, plans included. A trip deleted there takes its costs with it here. */
   applyRemoteTrips: (changes: { upserts: Trip[]; deletedIds: string[]; cursor?: string }) => void;
+  /** Which trips are shared and what you may do on each, as the server just said. */
+  applyTripShares: (rows: { tripId: string; role: TripRole; people: number }[]) => void;
+  /**
+   * A shared trip after a sync. `pushed` is when the change just uploaded was made: anything
+   * changed here since then is kept, and goes up with the next sync.
+   */
+  applySharedTrip: (trip: Trip, share: Pick<TripShare, 'links' | 'twins' | 'base'>, pushed?: number) => void;
+  setTripMembers: (tripId: string, members: Member[]) => void;
+  /** Takes a trip off this phone without deleting it for the people on it. */
+  dropTrip: (id: string) => void;
   /** Sets your name. Empty clears it. Queued for upload either way. */
   setDisplayName: (name: string) => void;
   /** Clears the queued name, unless it changed again while the upload was running. */
@@ -220,6 +254,7 @@ const initialState: AppState = {
   vaultSync: { dirty: {}, deleted: [] },
   shared: {},
   tripSync: { dirty: {}, deleted: [] },
+  tripShares: {},
   profile: {},
   account: {},
   appearance: 'light',
@@ -242,7 +277,9 @@ function isSamePlace(a: Pick<Place, 'name' | 'lat' | 'lng'>, b: Pick<Place, 'nam
 /** Marks places (or vaults) as changed since the last upload. */
 function touched<S extends VaultSyncState>(sync: S, ids: string[]): S {
   const now = Date.now();
-  return { ...sync, dirty: { ...sync.dirty, ...Object.fromEntries(ids.map((id) => [id, now])) } };
+  // Always later than the last change, even within a millisecond: that's how an upload tells.
+  const at = (id: string) => Math.max(now, (sync.dirty[id] ?? 0) + 1);
+  return { ...sync, dirty: { ...sync.dirty, ...Object.fromEntries(ids.map((id) => [id, at(id)])) } };
 }
 
 /** Deleted places stop being "changed" and, once an account is attached, become deletions to upload. */
@@ -297,6 +334,17 @@ function withoutPlaces(trips: Trip[], gone: ReadonlySet<string>): Trip[] {
     days: t.days.map((d) => ({ ...d, placeIds: d.placeIds.filter((pid) => !gone.has(pid)) })),
   }));
 }
+
+/** On this trip as a guest: it belongs to a friend. */
+const isJoined = (state: Pick<AppState, 'tripShares'>, tripId: string) =>
+  (state.tripShares[tripId]?.role ?? 'owner') !== 'owner';
+const canEdit = (state: Pick<AppState, 'tripShares'>, tripId: string) =>
+  state.tripShares[tripId]?.role !== 'viewer';
+
+/** Whether this person may change the trip. False only for a trip they joined to look at. */
+export const canEditTrip = (tripId: string) => canEdit(useAppStore.getState(), tripId);
+/** The same, for screens. */
+export const useCanEditTrip = (tripId: string) => useAppStore((s) => canEdit(s, tripId));
 
 export const STORE_VERSION = 1;
 
@@ -569,7 +617,7 @@ export const useAppStore = create<AppStore>()(
 
       replanTrip: (id) => {
         const trip = get().trips.find((t) => t.id === id);
-        if (!trip) return;
+        if (!trip || !canEdit(get(), id)) return;
         const ids = new Set(trip.days.flatMap((d) => d.placeIds));
         const places = get().places.filter((p) => ids.has(p.id));
         set({
@@ -580,7 +628,7 @@ export const useAppStore = create<AppStore>()(
 
       editPlan: (id, edit) => {
         const trip = get().trips.find((t) => t.id === id);
-        if (!trip) return;
+        if (!trip || !canEdit(get(), id)) return;
         const days = editDays(trip.days, edit);
         if (days === trip.days) return;
         set({
@@ -590,9 +638,13 @@ export const useAppStore = create<AppStore>()(
       },
 
       removeTrip: (id) => {
+        // Someone else's trip isn't yours to delete: leaving it is `features/trips/sharing.ts`.
+        if (isJoined(get(), id)) return get().dropTrip(id);
+        const { [id]: _share, ...tripShares } = get().tripShares;
         set({
           trips: get().trips.filter((t) => t.id !== id),
           tripSync: forgottenVaults(get().tripSync, [id], !!get().sync.ownerId),
+          tripShares,
         });
         useLedgerStore.getState().removeLedger(id);
       },
@@ -692,6 +744,61 @@ export const useAppStore = create<AppStore>()(
         for (const id of removed) useLedgerStore.getState().removeLedger(id);
       },
 
+      applyTripShares: (rows) => {
+        const before = get().tripShares;
+        const next: Record<string, TripShare> = {};
+        for (const { tripId, role, people } of rows) {
+          next[tripId] = { ...(before[tripId] ?? { links: {}, twins: {} }), role, people };
+          if (role === 'viewer') next[tripId].members = undefined;
+        }
+        const ended = Object.keys(before).filter((id) => !next[id]);
+        // Yours again: its stops go back to this phone's own place ids, on the server too.
+        const renamed = ended.filter(
+          (id) => before[id].role === 'owner' && Object.keys(before[id].links).length > 0,
+        );
+        set({
+          tripShares: next,
+          tripSync: renamed.length ? touched(get().tripSync, renamed) : get().tripSync,
+        });
+        for (const id of ended) if (before[id].role !== 'owner') get().dropTrip(id);
+        // Costs aren't shown to viewers: someone made one loses the copy on this phone.
+        for (const { tripId, role } of rows) {
+          if (role === 'viewer') useLedgerStore.getState().removeLedger(tripId);
+        }
+      },
+
+      applySharedTrip: (trip, share, pushedAt) => {
+        const current = get().tripShares[trip.id];
+        if (!current) return;
+        const { [trip.id]: changedAt, ...dirty } = get().tripSync.dirty;
+        const settled = changedAt === undefined || changedAt === pushedAt;
+        const known = get().trips.some((t) => t.id === trip.id);
+        const trips = known
+          ? get().trips.map((t) => (t.id === trip.id && settled ? trip : t))
+          : [trip, ...get().trips].sort((a, b) => b.createdAt - a.createdAt);
+        set({
+          trips,
+          tripShares: { ...get().tripShares, [trip.id]: { ...current, ...share } },
+          tripSync: settled && changedAt !== undefined ? { ...get().tripSync, dirty } : get().tripSync,
+        });
+      },
+
+      setTripMembers: (tripId, members) => {
+        const share = get().tripShares[tripId];
+        if (!share || JSON.stringify(share.members) === JSON.stringify(members)) return;
+        set({ tripShares: { ...get().tripShares, [tripId]: { ...share, members } } });
+      },
+
+      dropTrip: (id) => {
+        const { [id]: _share, ...tripShares } = get().tripShares;
+        set({
+          trips: get().trips.filter((t) => t.id !== id),
+          tripSync: forgottenVaults(get().tripSync, [id], false),
+          tripShares,
+        });
+        useLedgerStore.getState().removeLedger(id);
+      },
+
       applyRemoteVaults: ({ upserts, deletedIds, cursor }) => {
         const sync = get().vaultSync;
         const pending = (id: string) => id in sync.dirty || sync.deleted.includes(id);
@@ -737,9 +844,10 @@ export const useAppStore = create<AppStore>()(
       // Signed in, a reset is a delete everywhere, like any other delete: otherwise the next
       // sync would quietly bring everything back.
       reset: () => {
-        const { sync, places, vaultSync, shared, trips, tripSync } = get();
+        const { sync, places, vaultSync, shared, tripSync } = get();
         // Vaults you joined belong to someone else: resetting leaves them, it doesn't delete them.
         const vaults = get().vaults.filter((v) => shared[v.id]?.role !== 'member');
+        const trips = get().trips.filter((t) => !isJoined(get(), t.id));
         set({
           ...initialState,
           // Who you are isn't data on this phone: the name and the account's plan stay.
@@ -785,6 +893,7 @@ export const useAppStore = create<AppStore>()(
         vaultSync,
         shared,
         tripSync,
+        tripShares,
         profile,
         account,
         appearance,
@@ -792,6 +901,7 @@ export const useAppStore = create<AppStore>()(
         appearance,
         shared,
         tripSync,
+        tripShares,
         profile,
         account,
         places,
@@ -846,6 +956,17 @@ const SharedSchema = z.record(
     viewer: z.boolean().optional(),
   }),
 );
+const TripSharesSchema = z.record(
+  z.string(),
+  z.object({
+    role: z.enum(['owner', 'editor', 'viewer']),
+    people: z.number().int().nonnegative(),
+    links: z.record(z.string(), z.string()),
+    twins: z.record(z.string(), z.string()),
+    base: z.object({ name: z.string(), city: z.string(), days: z.array(z.array(z.string())) }).optional(),
+    members: z.array(MemberSchema).optional(),
+  }),
+);
 const count = (value: unknown) =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
 
@@ -880,6 +1001,8 @@ export function sanitize(raw: unknown): Partial<AppState> {
     // Unreadable: shared vaults become private ones here; joining again restores them.
     shared: SharedSchema.safeParse(state.shared).data ?? initialState.shared,
     tripSync: VaultSyncSchema.safeParse(state.tripSync).data ?? queuedTrips(trips, sync),
+    // Unreadable: the next sync asks the server again and downloads those trips afresh.
+    tripShares: TripSharesSchema.safeParse(state.tripShares).data ?? initialState.tripShares,
     profile: ProfileSchema.safeParse(state.profile).data ?? initialState.profile,
     account: AccountSchema.safeParse(state.account).data ?? initialState.account,
     appearance: AppearanceSchema.safeParse(state.appearance).data ?? initialState.appearance,

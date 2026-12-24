@@ -36,11 +36,12 @@ It lives in `supabase/migrations/`. Tests for the security rules are in `supabas
 | `vaults` | Collections a person makes from their saves: name, emoji, place ids, invite token | The owner; people who joined can read it |
 | `vault_members` | Who joined a shared vault (only through `join_vault()`) | People in the vault read; you can leave, the owner can remove |
 | `vault_spots` | A shared vault's spots, as copies | People in the vault read, add as themselves and take out |
-| `trips` | A trip: name, city, settle currency, invite token | People on the trip read; the owner changes and deletes |
-| `trip_members` | Who's on a trip. A name, optionally linked to an account | People on the trip. You can link a member only to your own account |
-| `trip_stops` | The plan: day, order, and a copy of each place | People on the trip |
-| `expenses` | Costs, with payers and shares as JSON | People on the trip |
-| `settlements` | Payments between two members | People on the trip |
+| `trips` | A trip: name, city, settle currency | People on the trip read; the owner and editors change it; only the owner deletes |
+| `trip_members` | Who's on a trip: a name, optionally linked to an account, and a role (editor or viewer) | People on the trip read; editors add and rename names. You can link a member only to your own account |
+| `trip_invites` | A trip's edit and view-only link tokens | Nobody directly: `trip_invite_link()` gives them to the owner and editors |
+| `trip_stops` | The plan: day, order, and a copy of each place | People on the trip read; the owner and editors change it |
+| `expenses` | Costs, with payers and shares as JSON | The owner and editors |
+| `settlements` | Payments between two members | The owner and editors |
 | `entitlements` | Pro and Trip Pass | Read your own; only the server writes |
 | `ai_usage` | AI imports per month | Read your own; only the server writes |
 
@@ -90,7 +91,7 @@ Two free-tier limits matter now: a free Supabase project pauses after about a we
 1. ~~Tables and security rules, with tests.~~ Done: `supabase/migrations/20261116000000_initial_schema.sql`.
 2. ~~Backup and sync of saved places for signed-in users.~~ Done, and trips, plans and costs too (`features/sync/syncTrips.ts`): one person's phones stay in step. Writes go through the `save_*` functions, which never move a row to another trip.
 3. ~~Google sign-in.~~ Done (see below). Apple sign-in; custom SMTP.
-4. Live group trips: join from the share link, everyone adds stops and costs.
+4. ~~Live group trips: join from an invite link, everyone adds stops and costs.~~ Built (`20261224000000_live_trips.sql`, ARCHITECTURE.md 26). Needs that migration applied; until then the app syncs as before and inviting fails with a message.
 5. RevenueCat, with a webhook writing `entitlements`.
 6. AI limits per account on the server. Counting is done: with `SUPABASE_SERVICE_ROLE_KEY` set, the API adds each signed-in AI import to `ai_usage` (`server/src/usage.ts`), and phones read it with their plan (`features/sync/syncAccount.ts`). Refusing imports over the limit on the server is next, once purchases are written to `entitlements` there.
 
@@ -105,7 +106,7 @@ Both steps are safe to repeat, so a failed delete can be retried. Without the ke
 
 ## Applying the schema
 
-All migrations up to `20261127010000_ai_usage_counter.sql` are applied to the hosted project (2026-11-27). To apply new ones, from the `Travyy` folder:
+All migrations up to `20261205000000_delete_account.sql` are applied to the hosted project (checked 2026-12-24). To apply new ones, from the `Travyy` folder:
 
 ```bash
 npx supabase login

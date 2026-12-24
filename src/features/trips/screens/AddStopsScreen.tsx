@@ -10,7 +10,7 @@ import { track } from '@/shared/lib/analytics';
 import { haptics } from '@/shared/lib/platform';
 import { CONTENT_MAX_WIDTH, makeStyles, spacing } from '@/shared/theme';
 import { Button, EmptyState, IconBadge, Screen } from '@/shared/ui';
-import { areaOf, cityOf, useAppStore } from '@/store';
+import { areaOf, cityOf, useAppStore, useCanEditTrip } from '@/store';
 
 /** Add saved spots to one day of a trip. Spots already in the trip aren't offered. */
 export function AddStopsScreen({ tripId, day }: { tripId: string; day: number }) {
@@ -19,6 +19,7 @@ export function AddStopsScreen({ tripId, day }: { tripId: string; day: number })
   const trip = useAppStore((s) => s.trips.find((t) => t.id === tripId));
   const places = useAppStore((s) => s.places);
   const editPlan = useAppStore((s) => s.editPlan);
+  const canEdit = useCanEditTrip(tripId);
   const [query, setQuery] = useState('');
   /** In the order they were ticked, which is the order they join the day. */
   const [chosen, setChosen] = useState<string[]>([]);
@@ -38,6 +39,16 @@ export function AddStopsScreen({ tripId, day }: { tripId: string; day: number })
 
   if (!trip?.days.some((d) => d.day === day)) {
     return <EmptyState icon="airplane" title="Trip not found" body="It may have been deleted." />;
+  }
+
+  if (!canEdit) {
+    return (
+      <EmptyState
+        icon="eye-outline"
+        title="View only"
+        body="You can look at this trip, but not change it. Ask whoever made it if you’d like to edit."
+      />
+    );
   }
 
   // One could be deleted on another phone while this is open.

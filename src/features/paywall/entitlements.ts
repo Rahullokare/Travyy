@@ -12,7 +12,7 @@ export const FREE_LIMITS = { trips: 1, aiImportsPerMonth: 15 } as const;
 export type Plan = 'free' | 'pass' | 'pro';
 
 type EntitlementState = Pick<AppState, 'isPro' | 'tripPasses' | 'passUntil' | 'aiImports' | 'trips'> &
-  Partial<Pick<AppState, 'account'>>;
+  Partial<Pick<AppState, 'account' | 'tripShares'>>;
 
 /**
  * This phone's plan combined with what the server says the signed-in account has. Either one is
@@ -31,8 +31,9 @@ export function entitlementsOf(state: EntitlementState, now = Date.now()) {
     state.aiImports.month === month ? state.aiImports.count : 0,
     account.aiImports?.month === month ? account.aiImports.count : 0,
   );
-  // Trips added from a shared link are a gift from a friend, not a trip you planned.
-  const planned = state.trips.filter((t) => !t.shared).length;
+  // Trips added from a shared link, or a friend's trip you joined, aren't trips you planned.
+  const joined = (id: string) => (state.tripShares?.[id]?.role ?? 'owner') !== 'owner';
+  const planned = state.trips.filter((t) => !t.shared && !joined(t.id)).length;
   const tripsAllowed = FREE_LIMITS.trips + Math.max(state.tripPasses, account.tripPasses ?? 0);
   const plan: Plan = isPro ? 'pro' : passActive ? 'pass' : 'free';
   return {
@@ -58,7 +59,8 @@ export function useEntitlements(): Entitlements {
   const aiImports = useAppStore((s) => s.aiImports);
   const trips = useAppStore((s) => s.trips);
   const account = useAppStore((s) => s.account);
-  return entitlementsOf({ isPro, tripPasses, passUntil, aiImports, trips, account });
+  const tripShares = useAppStore((s) => s.tripShares);
+  return entitlementsOf({ isPro, tripPasses, passUntil, aiImports, trips, account, tripShares });
 }
 
 /** For code that runs outside React (a mutation, a share handler). */

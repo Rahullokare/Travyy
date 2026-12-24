@@ -2,6 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { useSession } from '@/features/auth/session';
 import { supabase } from '@/features/auth/supabase';
+import { useAppStore } from '@/store';
+import { supabaseSharedVaults } from '@/features/sync/supabaseRemote';
 import { syncNow } from '@/features/sync/useAccountSync';
 
 /**
@@ -104,9 +106,19 @@ export async function setRole(vaultId: string, userId: string, role: 'editor' | 
   if (!data?.length) throw new PeopleError('Only the vault’s owner can change what people can do.');
 }
 
-/** The owner takes someone out of the vault. Their spots stay in it, and in their own saves. */
+/**
+ * The owner takes someone out of the vault, and the invite link changes so they can't walk back in
+ * with the old one. Their spots stay in it, and in their own saves.
+ */
 export async function removePerson(vaultId: string, userId: string): Promise<void> {
   if (!supabase) throw new PeopleError('Shared vaults aren’t available in this version of the app.');
+  try {
+    // First, so a failure never leaves someone removed but still holding a link that works.
+    const token = await supabaseSharedVaults(supabase, '').rotateInvite(vaultId);
+    useAppStore.getState().startSharing(vaultId, token);
+  } catch {
+    throw new PeopleError('Couldn’t remove them. Check your connection and try again.');
+  }
   const { data, error } = await supabase
     .from('vault_members')
     .delete()

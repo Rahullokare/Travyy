@@ -26,6 +26,7 @@ export function TripsScreen() {
   const { dark, colors } = useTheme();
   const trips = useAppStore((s) => s.trips);
   const places = useAppStore((s) => s.places);
+  const shares = useAppStore((s) => s.tripShares);
   const ledgers = useLedgerStore((s) => s.ledgers);
   const { canCreateTrip } = useEntitlements();
   const ready = knownCities(places).filter((c) => c.places.length >= 3);
@@ -113,6 +114,7 @@ export function TripsScreen() {
         renderItem={({ item }) => {
           const stops = item.days.reduce((n, d) => n + d.placeIds.length, 0);
           const ledger = ledgers[item.id];
+          const share = shares[item.id];
           const spent = ledger ? totalSpent(ledger.expenses) : 0;
           return (
             <View style={styles.column}>
@@ -133,13 +135,22 @@ export function TripsScreen() {
                     {item.city} · {item.days.length} day{item.days.length === 1 ? '' : 's'} · {stops} stop
                     {stops === 1 ? '' : 's'}
                   </Text>
-                  {spent > 0 && ledger ? (
-                    <View style={styles.pill}>
-                      <Pill
-                        label={`${formatMoney(spent, ledger.currency)} spent`}
-                        icon="wallet"
-                        tone="brand"
-                      />
+                  {share || (spent > 0 && ledger) ? (
+                    <View style={styles.pills}>
+                      {share ? (
+                        <Pill
+                          label={share.role === 'viewer' ? 'View only' : 'Shared'}
+                          icon={share.role === 'viewer' ? 'eye-outline' : 'people'}
+                          tone="success"
+                        />
+                      ) : null}
+                      {spent > 0 && ledger ? (
+                        <Pill
+                          label={`${formatMoney(spent, ledger.currency)} spent`}
+                          icon="wallet"
+                          tone="brand"
+                        />
+                      ) : null}
                     </View>
                   ) : null}
                 </View>
@@ -206,6 +217,6 @@ const useStyles = makeStyles((t) => ({
   },
   autoPlanLabel: { fontWeight: '700' },
   tabular: { fontVariant: ['tabular-nums'] },
-  pill: { marginTop: 6 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   footer: { marginTop: spacing.xs },
 }));

@@ -87,12 +87,12 @@ const hit = (p) => ({
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
-function sessionFor(email) {
+function sessionFor(id) {
   const user = {
-    id: '00000000-0000-4000-8000-000000000001',
+    id,
     aud: 'authenticated',
     role: 'authenticated',
-    email,
+    email: 'tester@example.com',
     app_metadata: { provider: 'google' },
     user_metadata: { full_name: 'Test Traveller' },
     created_at: '2026-01-01T00:00:00Z',
@@ -108,8 +108,89 @@ function sessionFor(email) {
   };
 }
 
+const INVITE = '00000000-0000-4000-8000-0000000000ff';
+
+/**
+ * Just enough of the database for people to plan one trip together. The real rules are SQL, tested
+ * in supabase/tests/live-trips.test.ts.
+ */
+function makeDatabase() {
+  const trips = new Map();
+  let clock = Date.now();
+  const mayRead = (trip, user) => trip.row.owner_id === user || trip.guests.has(user);
+  const visible = (user) => [...trips.values()].filter((t) => mayRead(t, user));
+  return {
+    /** The answer to a call, or undefined when it isn't about trips. */
+    answer(user, name, body, query) {
+      const invited = () => [...trips.values()].find((t) => t.shared);
+      switch (name) {
+        case 'rpc/save_trips':
+          for (const { stops, removed: _removed, ...trip } of body.payload) {
+            const old = trips.get(trip.id);
+            const at = new Date((clock += 1000)).toISOString();
+            trips.set(trip.id, {
+              guests: old?.guests ?? new Set(),
+              shared: old?.shared ?? false,
+              row: {
+                ...trip,
+                owner_id: old?.row.owner_id ?? user,
+                currency: null,
+                updated_at: at,
+                deleted_at: null,
+              },
+              stops: stops.map((s) => ({ ...s, id: s.place_id, trip_id: trip.id })),
+            });
+          }
+          return [];
+        case 'rpc/my_shared_trips':
+          return visible(user)
+            .filter((t) => t.shared)
+            .map((t) => ({
+              trip_id: t.row.id,
+              role: t.row.owner_id === user ? 'owner' : 'editor',
+              people: 1 + t.guests.size,
+            }));
+        case 'rpc/trip_invite_link':
+          trips.get(body.trip).shared = true;
+          return INVITE;
+        case 'rpc/trip_invite': {
+          const t = invited();
+          if (!t || body.invite !== INVITE) return [];
+          const you = t.row.owner_id === user ? 'owner' : t.guests.has(user) ? 'editor' : null;
+          return [
+            {
+              trip_id: you && t.row.id,
+              name: t.row.name,
+              city: t.row.city,
+              days: t.row.day_count,
+              stops: t.stops.length,
+              people: 1 + t.guests.size,
+              owner_name: 'Asha',
+              owner_username: null,
+              role: 'editor',
+              you,
+              names: [],
+            },
+          ];
+        }
+        case 'rpc/join_trip':
+          invited().guests.add(user);
+          return invited().row.id;
+        case 'rpc/trip_changed_at':
+          return trips.get(body.trip)?.row.updated_at ?? null;
+        case 'trips':
+          return visible(user).map((t) => t.row);
+        case 'trip_stops':
+          return visible(user)
+            .flatMap((t) => t.stops)
+            .filter((s) => query.get('trip_id')?.includes(s.trip_id) ?? true);
+      }
+    },
+  };
+}
+
 /** Answers every outside request, and remembers what the app tried to store and where it went. */
-async function standIns(context, origin) {
+async function standIns(context, origin, user, database) {
   const seen = { writes: [], unexpected: [], errors: [], deleted: false };
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -132,12 +213,16 @@ async function standIns(context, origin) {
           back.searchParams.set('code', 'verify-code');
           return route.fulfill({ status: 302, headers: { Location: back.href } });
         }
-        if (url.pathname === '/auth/v1/token') return json(sessionFor('tester@example.com'));
+        if (url.pathname === '/auth/v1/token') return json(sessionFor(user));
         if (url.pathname.startsWith('/auth/v1/')) return json({});
         if (url.pathname.startsWith('/rest/v1/')) {
           if (request.method() !== 'GET')
             seen.writes.push({ to: url.pathname.slice('/rest/v1/'.length), body: request.postData() ?? '' });
-          return json([]);
+          const name = url.pathname.slice('/rest/v1/'.length);
+          const who = request.headers().authorization?.includes('.c2ln') ? user : undefined;
+          const reads = request.method() === 'GET' || name.startsWith('rpc/');
+          const body = request.method() === 'GET' ? undefined : (request.postDataJSON() ?? {});
+          return json((reads && database.answer(who, name, body, url.searchParams)) ?? []);
         }
       }
       if (url.origin === API) {
@@ -173,6 +258,7 @@ async function main() {
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch();
   const phone = { viewport: { width: 412, height: 915 }, locale: 'en-IN', timezoneId: 'Asia/Kolkata' };
+  const database = makeDatabase();
   let page;
   let count = 0;
 
@@ -193,14 +279,15 @@ async function main() {
     }
   };
   /** A new person on a new phone. Shared text lands in `window.__shared` instead of a share sheet. */
-  const newPhone = async () => {
+  const newPhone = async (person) => {
     const context = await browser.newContext(phone);
     context.setDefaultTimeout(15_000);
     await context.addInitScript(() => {
       navigator.share = async (data) => void (window.__shared = data);
     });
-    const seen = await standIns(context, origin);
+    const seen = await standIns(context, origin, `00000000-0000-4000-8000-00000000000${person}`, database);
     page = await context.newPage();
+    seen.page = page;
     page.on('dialog', (dialog) => dialog.accept());
     return seen;
   };
@@ -222,8 +309,9 @@ async function main() {
   };
 
   try {
-    const mine = await newPhone();
+    const mine = await newPhone(1);
     let link;
+    let invite;
 
     await step('First launch shows the intro', async () => {
       await page.goto(origin);
@@ -260,13 +348,22 @@ async function main() {
         mine.writes.some((w) => w.to === 'rpc/save_trips' && w.body.includes('Goa getaway')),
       );
     });
-    await step('Share the trip', async () => {
+    await step('Share a copy of the trip', async () => {
       await button('Share trip').click();
+      await button('Share a copy').click();
       const shared = await page.waitForFunction(() => window.__shared).then((h) => h.jsonValue());
       link = /https?:\/\/\S+\/shared\?d=\S+/.exec(shared.text)?.[0];
       if (!link) throw new Error(`No link in what was shared: ${shared.text}`);
       for (const p of PLACES)
         if (!shared.text.includes(p.name)) throw new Error(`${p.name} is not in the text`);
+    });
+    await step('Invite friends to plan it together', async () => {
+      await page.evaluate(() => delete window.__shared);
+      await button('Send invite link').click();
+      const shared = await page.waitForFunction(() => window.__shared).then((h) => h.jsonValue());
+      invite = /https?:\/\/\S+\/join-trip\?t=\S+/.exec(shared.text)?.[0];
+      if (!invite) throw new Error(`No invite in what was shared: ${shared.text}`);
+      await button('See who’s on this trip').waitFor();
     });
     await step('Plans show no price while nothing is for sale', async () => {
       await page.goto(`${origin}/paywall?reason=trip`);
@@ -275,7 +372,7 @@ async function main() {
     });
     clean(mine);
 
-    const friends = await newPhone();
+    const friends = await newPhone(2);
     await step('A friend opens the link signed out', async () => {
       await page.goto(origin + link.slice(new URL(link).origin.length));
       await text('Goa getaway').waitFor();
@@ -293,8 +390,38 @@ async function main() {
     });
     clean(friends);
 
+    const guest = await newPhone(3);
+    await step('A guest opens the live trip invite signed out', async () => {
+      await page.goto(origin + invite.slice(new URL(invite).origin.length));
+      await text('Goa getaway').waitFor();
+      await text(/Asha invited you/).waitFor();
+      await button('Sign in to join').click();
+      await page.getByTestId('google-sign-in').filter({ visible: true }).click();
+    });
+    await step('The guest joins and sees the plan', async () => {
+      await button('Join trip').click();
+      await page.waitForURL(/\/trip\/[0-9a-f-]{36}/);
+      for (const p of PLACES) await text(p.name).waitFor();
+    });
+    await step('A stop the guest removes goes to the group', async () => {
+      await button('Edit day plan').click();
+      await button(/^Remove Baga Beach/).click();
+      await until('the change to be sent', () =>
+        guest.writes.some((w) => w.to === 'rpc/save_trips' && !w.body.includes('Baga Beach')),
+      );
+    });
+    clean(guest);
+    page = mine.page;
+    await step('The organiser sees the guest’s change', async () => {
+      await page.bringToFront();
+      await page.goto(`${origin}/trips`);
+      await text('Goa getaway').click();
+      await text('Day 1 · 1 stop').waitFor();
+    });
+    clean(mine);
+
     // What Google Play's reviewers open in a browser, without the app.
-    const visitor = await newPhone();
+    const visitor = await newPhone(4);
     await step('The privacy policy is public', async () => {
       await page.goto(`${origin}/privacy`);
       await text('Privacy policy').waitFor();

@@ -36,6 +36,7 @@ export function privacySections(contactEmail: string | undefined): PolicySection
         '• Your profile (name, username, bio) is public to anyone with your profile link.',
         '• A vault or trip you share as a link can be seen by anyone with that link.',
         '• In a vault you build with friends, everyone in it sees its spots, who added them, and each person’s name and role.',
+        '• On a trip you plan with friends, everyone on it sees the plan and who’s on it. People who can edit it see the costs too.',
         'Everything else you save is private to your account.',
       ],
     },
@@ -77,8 +78,8 @@ export function privacySections(contactEmail: string | undefined): PolicySection
       title: 'Your choices',
       body: [
         '• Profile › Reset all data deletes your saves from this phone and your account.',
-        '• Leave or stop sharing a vault at any time from its People screen.',
-        '• Profile › Delete account, or the /delete-account page on our website, deletes your account and everything in it straight away: your saves, vaults, trips, costs, profile and usage counts, on every phone. Vaults you made are deleted for the people in them too. On trips other people made, your name stays on their costs as a plain name, no longer linked to you.',
+        '• Leave or stop sharing a vault or a trip at any time.',
+        '• Profile › Delete account, or the /delete-account page on our website, deletes your account and everything in it straight away: your saves, vaults, trips, costs, profile and usage counts, on every phone. Vaults and trips you made are deleted for the people in them too. On trips other people made, your name stays on their costs as a plain name, no longer linked to you.',
         `• To get a copy of your data, or if you can’t sign in to delete your account, ${writeTo}. We’ll do it within 30 days.`,
       ],
     },

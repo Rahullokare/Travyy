@@ -28,7 +28,7 @@ import { useAppStore } from '@/store';
 import { CATEGORIES, CATEGORY_META } from '../categories';
 import { PlacePhotoView, usePlacePhoto } from '../components/PlacePhotoView';
 import { placeToMarker } from '../markers';
-import { DEFAULT_VAULT_EMOJI, vaultsWith } from '../vaults';
+import { DEFAULT_VAULT_EMOJI, deleteSpotMessage, vaultsWith } from '../vaults';
 
 export function PlaceDetailScreen({ id }: { id: string }) {
   const styles = useStyles();
@@ -53,7 +53,7 @@ export function PlaceDetailScreen({ id }: { id: string }) {
     if (
       await confirm({
         title: 'Delete this spot?',
-        message: place.name,
+        message: deleteSpotMessage(place, vaults, useAppStore.getState().shared),
         confirmText: 'Delete',
         destructive: true,
       })

@@ -6,6 +6,7 @@ import { authEnabled, signOut, useSession } from '@/features/auth/session';
 import { useDeleteAccount } from '@/features/auth/useDeleteAccount';
 import { CATEGORY_META } from '@/features/places/categories';
 import { leaveJoinedVaults } from '@/features/places/sharing';
+import { leaveJoinedTrips } from '@/features/trips/sharing';
 import { FREE_LIMITS, useEntitlements } from '@/features/paywall/entitlements';
 import { syncNow, useSyncStatus, type SyncStatus } from '@/features/sync/useAccountSync';
 import { ProfileHeader } from '../components/ProfileHeader';
@@ -187,9 +188,9 @@ export function ProfileScreen() {
                   destructive: true,
                 })
               ) {
-                // Vaults you joined go from this phone: leave them on the server too, or the next
+                // Vaults and trips you joined go from this phone: leave them on the server too, or the next
                 // sync brings them back.
-                if (backedUp) await leaveJoinedVaults();
+                if (backedUp) await Promise.all([leaveJoinedVaults(), leaveJoinedTrips()]);
                 reset();
               }
             }}

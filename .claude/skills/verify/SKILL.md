@@ -29,7 +29,7 @@ node .claude/skills/verify/walkthrough.js
 ```
 
 Builds the production web app and uses it at phone size: intro, Google sign-in, saving two places,
-planning a trip, sharing it, opening the link as a friend, and the public privacy and
+planning a trip, sending a copy, inviting a friend to plan it live, and the public privacy and
 delete-account pages. It prints one line per step and the folder with a screenshot of each.
 `--skip-build` reuses the last build, `--shots <folder>` picks where screenshots go.
 
@@ -57,5 +57,5 @@ phone (`docs/PLAY_CLOSED_TEST.md`, "On a phone").
 ## Adding a flow
 
 Add a `step('…', async () => {…})` to `main` in `walkthrough.js`. Find things by the label a person
-sees (`button('Share trip')`). A second person is another `newPhone()`; use `seen.writes` to check what
+sees (`button('Share trip')`). A second person is another `newPhone(5)` (a number of their own); use `seen.writes` to check what
 was sent to the database.

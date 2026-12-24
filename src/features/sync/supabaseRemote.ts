@@ -34,7 +34,7 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
     async info(ids) {
       const { data, error } = await client
         .from('vaults')
-        .select('id, user_id, name, emoji, created_at, deleted_at')
+        .select('id, user_id, name, emoji, created_at, deleted_at, invite_token')
         .in('id', ids);
       if (error) throw error;
       return data ?? [];
@@ -104,7 +104,21 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
         .eq('user_id', userId);
       if (error) throw error;
     },
+    async rotateInvite(vaultId) {
+      const token = newToken();
+      const { data, error } = await client
+        .from('vaults')
+        .update({ invite_token: token })
+        .eq('id', vaultId)
+        .select('id');
+      if (error) throw error;
+      if (!data?.length) throw new Error('Only the owner can change the invite link');
+      return token;
+    },
     async stopSharing(vaultId) {
+      // The new token goes first: it tells the owner's other phones that sharing stopped, so they
+      // don't take the spots coming down below for friends' removals.
+      await this.rotateInvite(vaultId);
       const { error } = await client.from('vault_members').delete().eq('vault_id', vaultId);
       if (error) throw error;
       // Sharing again later starts from what's in the vault then, not from these.
@@ -114,11 +128,6 @@ export function supabaseSharedVaults(client: SupabaseClient, userId: string): Sh
         .eq('vault_id', vaultId)
         .is('deleted_at', null);
       if (spots) throw spots;
-      const { error: rotate } = await client
-        .from('vaults')
-        .update({ invite_token: newToken() })
-        .eq('id', vaultId);
-      if (rotate) throw rotate;
     },
   };
 }
@@ -159,12 +168,38 @@ export function supabaseTrips(client: SupabaseClient): TripsRemote {
       if (error) throw error;
       return data ?? [];
     },
+    async shares() {
+      const { data, error } = await client.rpc('my_shared_trips');
+      // The database doesn't have live trips yet (20261224000000): everything else still syncs.
+      if (error?.code === 'PGRST202') return undefined;
+      if (error) throw error;
+      return data ?? [];
+    },
+    async trips(ids) {
+      const { data, error } = await client.from('trips').select('*').in('id', ids);
+      if (error) throw error;
+      return data ?? [];
+    },
+    async ofTrips(table, tripIds) {
+      const all: unknown[] = [];
+      for (let offset = 0; ; offset += STOPS_PAGE) {
+        const { data, error } = await client
+          .from(table)
+          .select('*')
+          .in('trip_id', tripIds)
+          .order('id', { ascending: true })
+          .range(offset, offset + STOPS_PAGE - 1);
+        if (error) throw error;
+        all.push(...(data ?? []));
+        if ((data ?? []).length < STOPS_PAGE) return all;
+      }
+    },
     async stops(tripIds) {
       const all: unknown[] = [];
       for (let offset = 0; ; offset += STOPS_PAGE) {
         const { data, error } = await client
           .from('trip_stops')
-          .select('id, trip_id, place_id, day, position')
+          .select('id, trip_id, place_id, day, position, name, city, country_code, category, lat, lng')
           .in('trip_id', tripIds)
           .is('deleted_at', null)
           .order('id', { ascending: true })

@@ -51,8 +51,8 @@ export function DeleteAccountScreen() {
           What gets deleted
         </Text>
         <Text color="textMuted">
-          Your profile, saved places, vaults, trips, costs and usage counts, on every phone. Vaults you made
-          are deleted for the people in them too.
+          Your profile, saved places, vaults, trips, costs and usage counts, on every phone. Vaults and trips
+          you made are deleted for the people in them too.
         </Text>
         <Text color="textMuted">
           On trips other people made, your name stays on their costs as a plain name, no longer linked to you.

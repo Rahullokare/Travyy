@@ -13,7 +13,7 @@ import { CheckRow } from '../components/CheckRow';
 import { SearchField } from '../components/SearchField';
 import { Monogram } from '../components/VaultCard';
 import { plural, searchSaves } from '../vault';
-import { DEFAULT_VAULT_EMOJI, editableVaults, placesInVault } from '../vaults';
+import { DEFAULT_VAULT_EMOJI, editableVaults, pickChanges, placesInVault } from '../vaults';
 
 /**
  * "Add to vault" from a place: every vault with a tick, applied as you tap, so there's no Save
@@ -84,7 +84,8 @@ export function AddSpotsScreen({ vaultId }: { vaultId: string }) {
   const addToVault = useAppStore((s) => s.addToVault);
   const removeFromVault = useAppStore((s) => s.removeFromVault);
   const [query, setQuery] = useState('');
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set(vault?.placeIds));
+  /** Only what was ticked or unticked here: a friend's spot can arrive while this is open. */
+  const [picks, setPicks] = useState<ReadonlyMap<string, boolean>>(() => new Map());
 
   const shown = useMemo(() => {
     const matches = searchSaves(places, query, (c) => CATEGORY_META[c].label);
@@ -96,18 +97,11 @@ export function AddSpotsScreen({ vaultId }: { vaultId: string }) {
     return <EmptyState icon="trash-outline" title="Vault not found" body="It may have been deleted." />;
   }
 
-  const before = new Set(vault.placeIds);
-  const added = [...chosen].filter((id) => !before.has(id));
-  const removed = [...before].filter((id) => !chosen.has(id));
+  const { added, removed, isChosen } = pickChanges(vault.placeIds, picks);
   const changes = added.length + removed.length;
 
   const toggle = (p: Place) =>
-    setChosen((prev) => {
-      const next = new Set(prev);
-      if (next.has(p.id)) next.delete(p.id);
-      else next.add(p.id);
-      return next;
-    });
+    setPicks((prev) => new Map(prev).set(p.id, !pickChanges(vault.placeIds, prev).isChosen(p.id)));
 
   const done = () => {
     if (added.length) addToVault(vault.id, added);
@@ -156,7 +150,7 @@ export function AddSpotsScreen({ vaultId }: { vaultId: string }) {
               >
                 <CheckRow
                   first={index === 0}
-                  checked={chosen.has(item.id)}
+                  checked={isChosen(item.id)}
                   onPress={() => toggle(item)}
                   leading={<IconBadge icon={meta.icon} color={meta.color} size={42} />}
                   title={item.name}

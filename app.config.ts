@@ -24,8 +24,8 @@ const LOCATION_COPY = 'Travyy uses your location to show saved spots near you.';
  * key. See docs/DEPLOY_WEB.md.
  */
 const WEB_HOST = new URL(process.env.EXPO_PUBLIC_WEB_URL || 'https://travyy.netlify.app').host;
-/** Paths that are links people share: a vault invite, a vault copy, a trip, a profile (/@asha). */
-const LINK_PATHS = ['/join-vault', '/shared-vault', '/shared', '/@'];
+/** Paths that are links people share: a vault or trip invite, a vault copy, a trip copy, a profile (/@asha). */
+const LINK_PATHS = ['/join-vault', '/join-trip', '/shared-vault', '/shared', '/@'];
 
 /** EAS project https://expo.dev/accounts/rahullokare77/projects/travyy (created by `eas init`). */
 const EAS_OWNER = 'rahullokare77';

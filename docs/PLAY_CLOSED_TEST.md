@@ -11,7 +11,7 @@ What it takes to get Travyy to testers on Google Play, and the answers its forms
 
 ## Before the first build
 
-1. **Database.** From `Travyy`, list what the hosted project is missing, then apply it: `npx supabase migration list`, `npx supabase db push`. Deleting an account needs `20261205000000_delete_account.sql`.
+1. **Database.** `npx supabase db push --remote` from `Travyy` (first time: see "Applying the schema" in `BACKEND.md`). On 24 December 2026 the hosted project had everything up to `20261205000000_delete_account.sql`, but not live trips (`20261224000000`) or the vault rejoin fix (`20261224010000`).
 2. **Render.** `SUPABASE_SERVICE_ROLE_KEY` must be set on `travyy-api`, or deleting an account fails.
 3. **Sign-in.** In Supabase › Authentication › URL Configuration, `travyy://auth-callback` must be in Redirect URLs. In Google Cloud, the OAuth consent screen must be published ("In production"), or only listed test users get in. See `BACKEND.md`.
 4. **Contact email.** Set `EXPO_PUBLIC_CONTACT_EMAIL` in the `production` profile of `eas.json` and in Netlify. Play requires a privacy contact in the policy.
@@ -32,6 +32,7 @@ The verify skill (`.claude/skills/verify`) covers sign-in, saving and sharing in
 - sign in with a Google account that isn't on the consent screen's test list
 - the map draws, and "near me" asks for location only when tapped
 - share a reel from Instagram to Travyy
+- a trip invite sent to a second phone joins it to the same trip
 - a shared trip link opens the app, not the browser
 - Profile › Delete account works with a throwaway account
 

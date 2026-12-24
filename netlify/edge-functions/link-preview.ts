@@ -47,6 +47,12 @@ export function previewFor(url: URL): LinkPreview {
         description: 'Save spots together and see them all on one map. Tap to join.',
         image: '/og/invite.png',
       };
+    case '/join-trip':
+      return {
+        title: 'Join my trip on Travyy',
+        description: 'See the plan on a map and follow it as it changes. Tap to join.',
+        image: '/og/trip.png',
+      };
     default:
       return DEFAULT_PREVIEW;
   }
@@ -128,7 +134,7 @@ export default async function linkPreview(
   return new Response(html, { status: response.status, headers });
 }
 
-export const config = { path: ['/', '/shared-vault', '/shared', '/join-vault', '/@*'] };
+export const config = { path: ['/', '/shared-vault', '/shared', '/join-vault', '/join-trip', '/@*'] };
 
 // ---------------------------------------------------------------------------------------------
 

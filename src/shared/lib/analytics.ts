@@ -31,6 +31,8 @@ export type AnalyticsEvent =
   | { name: 'ai_quota_reached'; props: { used: number } }
   | { name: 'booking_opened'; props: { partner: string; kind: string; from: 'place' | 'trip' } }
   | { name: 'trip_shared'; props: { stops: number; link: boolean } }
+  | { name: 'trip_invite_sent'; props: { role: 'editor' | 'viewer' } }
+  | { name: 'trip_joined'; props: { role: 'editor' | 'viewer' } }
   | { name: 'shared_trip_opened'; props: { stops: number; valid: boolean } }
   | { name: 'shared_trip_imported'; props: { stops: number; newUser: boolean } }
   | { name: 'signed_in'; props: { method: 'email' | 'google' | 'apple' } }

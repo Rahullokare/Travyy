@@ -39,9 +39,15 @@ export function PeopleScreen({ tripId, placeId }: { tripId: string; placeId?: st
   );
   const knownName = profileName ?? tripName;
 
+  // On a shared trip, friends who joined are already on it: start from them.
+  const onTrip = useAppStore((s) => s.tripShares[tripId]?.members);
+
   const [currency, setCurrency] = useState(ledger?.currency ?? defaultCurrency());
   const [people, setPeople] = useState<Member[]>(
-    ledger?.members ?? [{ id: newId(), name: knownName ?? '', isSelf: true }],
+    ledger?.members ?? [
+      ...(onTrip?.some((m) => m.isSelf) ? [] : [{ id: newId(), name: knownName ?? '', isSelf: true }]),
+      ...(onTrip ?? []),
+    ],
   );
   const [draft, setDraft] = useState('');
 

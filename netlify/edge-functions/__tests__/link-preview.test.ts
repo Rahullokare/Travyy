@@ -73,6 +73,7 @@ describe('previewFor', () => {
     );
     expect(previewFor(new URL(`${BASE}/shared?d=e30`)).title).toBe('A trip plan, shared on Travyy');
     expect(previewFor(new URL(`${BASE}/join-vault?t=abc`)).image).toBe('/og/invite.png');
+    expect(previewFor(new URL(`${BASE}/join-trip?t=abc`)).title).toBe('Join my trip on Travyy');
     expect(previewFor(new URL(`${BASE}/`)).image).toBe('/og/default.png');
   });
 

@@ -16,7 +16,7 @@ export function useDeleteAccount(onDeleted?: () => void) {
       !(await confirm({
         title: 'Delete your account?',
         message:
-          'This deletes your account and everything in it, on every phone: your saves, vaults, trips, costs and profile. Vaults you made are deleted for the people in them too. On trips other people made, your name stays on their costs. This can’t be undone.',
+          'This deletes your account and everything in it, on every phone: your saves, vaults, trips, costs and profile. Vaults and trips you made are deleted for the people in them too. On trips other people made, your name stays on their costs. This can’t be undone.',
         confirmText: 'Delete account',
         destructive: true,
       }))
