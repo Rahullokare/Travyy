@@ -222,6 +222,23 @@ describe('backing up trips and costs', () => {
         .sort(),
     ).toEqual(['Anjuna', 'Fontainhas']);
   });
+
+  it('hand edits to a plan reach another phone, an emptied day included', async () => {
+    const server = fakeServer();
+    const { tripId } = planGoa();
+    await server.sync();
+    const [first, second] = app().trips[0].days;
+    for (const placeId of second.placeIds) app().editPlan(tripId, { type: 'move', day: 1, placeId });
+    app().editPlan(tripId, { type: 'remove', placeId: first.placeIds[0] });
+    const edited = app().trips[0].days;
+    expect(edited.map((d) => d.placeIds.length)).toEqual([2, 0]);
+    expect(app().tripSync.dirty).toHaveProperty(tripId);
+    await server.sync();
+
+    twoPhones().use('second');
+    await server.sync();
+    expect(app().trips[0].days).toEqual(edited);
+  });
 });
 
 describe('a second phone on the same account', () => {

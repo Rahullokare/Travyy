@@ -176,6 +176,7 @@ function RootNavigator() {
           <Stack.Screen name="vaults/[id]/people" options={modal('People')} />
           <Stack.Screen name="trip/new" options={modal('Plan a trip')} />
           <Stack.Screen name="trip/[id]" options={{ title: '' }} />
+          <Stack.Screen name="trip/[id]/add" options={modal('Add stops')} />
           <Stack.Screen name="trip/[id]/expense" options={modal('')} />
           <Stack.Screen name="trip/[id]/people" options={modal('')} />
           <Stack.Screen name="trip/[id]/payment" options={modal('')} />

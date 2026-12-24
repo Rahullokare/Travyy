@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import type { Place } from '@/domain/models';
 import { BookingOffers, PARTNER_IDS } from '@/features/booking/components/BookingOffers';
@@ -16,7 +16,7 @@ import { track } from '@/shared/lib/analytics';
 import { formatDistance, totalRouteMeters, walkingMinutes } from '@/shared/lib/geo';
 import { confirm, haptics, openWalkingDirections, shareText } from '@/shared/lib/platform';
 import { useLayout } from '@/shared/lib/useLayout';
-import { Map, type MapMarker } from '@/shared/map';
+import { Map, type MapHandle, type MapMarker } from '@/shared/map';
 import { CONTENT_MAX_WIDTH, lift, makeStyles, radius, spacing, useTheme } from '@/shared/theme';
 import {
   Button,
@@ -31,7 +31,9 @@ import {
   Text,
 } from '@/shared/ui';
 import { useAppStore, useLedgerStore } from '@/store';
+import { StopEditRow } from '../components/StopEditRow';
 import { DAY_COLORS } from '../dayColors';
+import type { PlanEdit } from '../dayPlan';
 import { tripAsText } from '../share';
 import { tripShareUrl } from '../shareLink';
 
@@ -55,10 +57,13 @@ export function TripDetailScreen({ id }: { id: string }) {
   const trip = useAppStore((s) => s.trips.find((t) => t.id === id));
   const allPlaces = useAppStore((s) => s.places);
   const replanTrip = useAppStore((s) => s.replanTrip);
+  const editPlan = useAppStore((s) => s.editPlan);
   const removeTrip = useAppStore((s) => s.removeTrip);
   const ledger = useLedgerStore((s) => s.ledgers[id]);
   const [day, setDay] = useState(0);
   const [view, setView] = useState<TripView>('plan');
+  const [editing, setEditing] = useState(false);
+  const mapRef = useRef<MapHandle>(null);
   useRefreshProvisionalRates(ledger);
 
   const byId = useMemo(() => new globalThis.Map(allPlaces.map((p) => [p.id, p])), [allPlaces]);
@@ -81,10 +86,46 @@ export function TripDetailScreen({ id }: { id: string }) {
   );
   const route = useMemo(() => ({ coordinates: stops, color }), [stops, color]);
 
+  // The map frames a day when it opens. Follow stops that come and go, but not a new order.
+  const framed = useRef({ dayIndex, count: stops.length });
+  useEffect(() => {
+    const last = framed.current;
+    framed.current = { dayIndex, count: stops.length };
+    if (last.dayIndex === dayIndex && last.count !== stops.length) mapRef.current?.fitTo(stops);
+  }, [dayIndex, stops]);
+
   if (!trip) return <EmptyState icon="airplane" title="Trip not found" body="It may have been deleted." />;
 
   const meters = totalRouteMeters(stops);
   const daySpend = stops.reduce((total, p) => total + stopCosts(ledger, p.id).totalMinor, 0);
+
+  const edit = (change: PlanEdit) => {
+    haptics.selection();
+    editPlan(trip.id, change);
+    track('plan_edited', { edit: change.type, stops: 1 });
+  };
+
+  const moveTo = (p: Place, toDay: number, before?: string) =>
+    edit({ type: 'move', placeId: p.id, day: toDay, before });
+
+  const addStops = () =>
+    router.push({
+      pathname: '/trip/[id]/add',
+      params: { id: trip.id, day: String(dayIndex + 1) },
+    });
+
+  const onReplan = async () => {
+    if (
+      await confirm({
+        title: 'Re-plan every day?',
+        message:
+          'Your stops are grouped into days again from scratch. Any changes you made by hand are lost.',
+        confirmText: 'Re-plan',
+      })
+    ) {
+      replanTrip(trip.id);
+    }
+  };
 
   const shareTrip = () => {
     const link = tripShareUrl(trip, byId);
@@ -131,18 +172,34 @@ export function TripDetailScreen({ id }: { id: string }) {
         </ChipRow>
       </View>
       <View style={styles.summary}>
-        <Text variant="headline">
-          Day {dayIndex + 1} · {stops.length} stop{stops.length === 1 ? '' : 's'}
-        </Text>
+        <View style={styles.titleRow}>
+          <Text variant="headline" style={styles.flex}>
+            Day {dayIndex + 1} · {stops.length} stop
+            {stops.length === 1 ? '' : 's'}
+          </Text>
+          {stops.length > 0 ? (
+            <Chip
+              label={editing ? 'Done' : 'Edit'}
+              icon={editing ? 'checkmark' : 'create-outline'}
+              accessibilityLabel={editing ? 'Done editing' : 'Edit day plan'}
+              onPress={() => {
+                haptics.selection();
+                setEditing(!editing);
+              }}
+            />
+          ) : null}
+        </View>
         <View style={styles.facts}>
-          <Pill
-            icon="walk"
-            label={
-              stops.length > 1
-                ? `${formatDistance(meters)} · ~${walkingMinutes(meters)} min on foot`
-                : 'One easy stop'
-            }
-          />
+          {stops.length > 0 ? (
+            <Pill
+              icon="walk"
+              label={
+                stops.length > 1
+                  ? `${formatDistance(meters)} · ~${walkingMinutes(meters)} min on foot`
+                  : 'One easy stop'
+              }
+            />
+          ) : null}
           {ledger && daySpend > 0 ? (
             <Pill icon="wallet" tone="brand" label={`${formatMoney(daySpend, ledger.currency)} spent`} />
           ) : null}
@@ -166,31 +223,54 @@ export function TripDetailScreen({ id }: { id: string }) {
               {i < stops.length - 1 ? (
                 <View style={[styles.connector, { backgroundColor: `${color}55` }]} />
               ) : null}
-              <PlaceRow
-                place={p}
-                index={i + 1}
-                indexColor={color}
-                onPress={() => router.push(`/place/${p.id}`)}
-              />
-              <StopCostRow tripId={trip.id} ledger={ledger} place={p} onOpenMoney={() => setView('money')} />
+              {editing ? (
+                <StopEditRow
+                  place={p}
+                  index={i + 1}
+                  color={color}
+                  day={dayIndex + 1}
+                  dayCount={trip.days.length}
+                  // "Up" goes ahead of the stop above; "down" goes ahead of the one after next.
+                  onUp={i > 0 ? () => moveTo(p, dayIndex + 1, stops[i - 1].id) : undefined}
+                  onDown={i < stops.length - 1 ? () => moveTo(p, dayIndex + 1, stops[i + 2]?.id) : undefined}
+                  onMoveToDay={(to) => moveTo(p, to)}
+                  onRemove={() => edit({ type: 'remove', placeId: p.id })}
+                />
+              ) : (
+                <>
+                  <PlaceRow
+                    place={p}
+                    index={i + 1}
+                    indexColor={color}
+                    onPress={() => router.push(`/place/${p.id}`)}
+                  />
+                  <StopCostRow
+                    tripId={trip.id}
+                    ledger={ledger}
+                    place={p}
+                    onOpenMoney={() => setView('money')}
+                  />
+                </>
+              )}
             </View>
           ))}
         </View>
-      ) : null}
+      ) : (
+        <EmptyState
+          icon="calendar-outline"
+          title="Nothing planned this day"
+          body="Add a stop from your saves, or move one here from another day."
+        />
+      )}
       <View style={styles.actions}>
+        <Button title="Add stops" iconName="add" variant="secondary" onPress={addStops} />
         <Button
           title="Start day in Google Maps"
           iconName="walk"
           disabled={stops.length === 0}
           onPress={() => openWalkingDirections(stops)}
         />
-        <Button
-          title="Re-plan days"
-          iconName="shuffle"
-          variant="ghost"
-          size="md"
-          onPress={() => replanTrip(trip.id)}
-        />
+        <Button title="Re-plan days" iconName="shuffle" variant="ghost" size="md" onPress={onReplan} />
       </View>
       <View style={styles.booking}>
         <BookingOffers offers={cityOffers(trip.city, PARTNER_IDS)} from="trip" />
@@ -199,7 +279,7 @@ export function TripDetailScreen({ id }: { id: string }) {
   );
 
   // Remount the map per day so its camera frames that day's stops.
-  const map = <Map key={dayIndex} markers={markers} route={route} initialPoints={stops} />;
+  const map = <Map key={dayIndex} ref={mapRef} markers={markers} route={route} initialPoints={stops} />;
 
   return (
     <Screen>
@@ -308,6 +388,7 @@ const useStyles = makeStyles((t) => ({
   itinerary: { paddingBottom: spacing.xxxl, width: '100%', maxWidth: CONTENT_MAX_WIDTH, alignSelf: 'center' },
   days: { paddingTop: spacing.lg, paddingBottom: spacing.md },
   summary: { paddingHorizontal: spacing.gutter, gap: 10, paddingBottom: spacing.lg },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 38 },
   facts: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   mix: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 6 },
   mixItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },

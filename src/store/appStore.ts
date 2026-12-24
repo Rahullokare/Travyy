@@ -12,6 +12,7 @@ import {
   type Trip,
   type Vault,
 } from '@/domain/models';
+import { editDays, type PlanEdit } from '@/features/trips/dayPlan';
 import { planTrip } from '@/features/trips/planner';
 import { newId } from '@/shared/lib/id';
 import { followOtherTabs } from './followOtherTabs';
@@ -161,6 +162,8 @@ export interface AppActions {
   /** Adds a trip someone shared, keeping their day order. Places already saved are reused. */
   importTrip: (input: { name: string; city: string; days: NewPlace[][] }) => string;
   replanTrip: (id: string) => void;
+  /** Adds, moves or removes a stop, leaving the rest of the plan alone. */
+  editPlan: (id: string, edit: PlanEdit) => void;
   removeTrip: (id: string) => void;
   completeOnboarding: () => void;
   setPro: (isPro: boolean) => void;
@@ -571,6 +574,17 @@ export const useAppStore = create<AppStore>()(
         const places = get().places.filter((p) => ids.has(p.id));
         set({
           trips: get().trips.map((t) => (t.id === id ? { ...t, days: planTrip(places, t.days.length) } : t)),
+          tripSync: touched(get().tripSync, [id]),
+        });
+      },
+
+      editPlan: (id, edit) => {
+        const trip = get().trips.find((t) => t.id === id);
+        if (!trip) return;
+        const days = editDays(trip.days, edit);
+        if (days === trip.days) return;
+        set({
+          trips: get().trips.map((t) => (t.id === id ? { ...t, days } : t)),
           tripSync: touched(get().tripSync, [id]),
         });
       },
