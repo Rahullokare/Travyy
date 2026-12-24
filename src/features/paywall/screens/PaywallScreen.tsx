@@ -31,8 +31,8 @@ const HEADLINE: Record<Reason, { title: string; body: string }> = {
 /** The same, in a build that can't sell anything yet: say what the limit is, offer nothing. */
 const NOT_OPEN: typeof HEADLINE = {
   trip: {
-    title: 'One planned trip for now',
-    body: `The free plan includes ${FREE_LIMITS.trips} planned trip. Delete it to plan another; trips friends share with you don’t count.`,
+    title: 'Plan as many trips as you like',
+    body: 'There’s no limit on trips until paid plans open.',
   },
   ai: {
     title: 'That’s this month’s AI imports',

@@ -1,8 +1,17 @@
-import { beforeEach, describe, expect, it } from '@jest/globals';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { Trip } from '@/domain/models';
 import { monthKey, sanitize, useAppStore } from '@/store';
-import { catalogue, grant, TRIP_PASS_DAYS } from '../billing';
+import { billing, catalogue, grant, TRIP_PASS_DAYS } from '../billing';
 import { currentEntitlements, entitlementsOf, FREE_LIMITS } from '../entitlements';
+
+// The plans as they are once purchases are real. Until then the trip limit is off (tested below).
+jest.mock('../billing', () => {
+  const real = jest.requireActual<typeof import('../billing')>('../billing');
+  return { ...real, billing: { ...real.billing, preview: false } };
+});
+const setPreview = (preview: boolean) => {
+  (billing as { preview: boolean }).preview = preview;
+};
 
 const trip = (id: string, shared?: boolean): Trip => ({
   id,
@@ -16,6 +25,7 @@ const NOW = new Date(2026, 10, 16, 12).getTime();
 const base = { isPro: false, tripPasses: 0, passUntil: 0, aiImports: { month: '', count: 0 }, trips: [] };
 
 beforeEach(() => {
+  setPreview(false);
   useAppStore.getState().reset();
 });
 
@@ -23,6 +33,14 @@ describe('free plan', () => {
   it('includes one planned trip', () => {
     expect(entitlementsOf(base, NOW).canCreateTrip).toBe(true);
     expect(entitlementsOf({ ...base, trips: [trip('a')] }, NOW).canCreateTrip).toBe(false);
+  });
+
+  it('does not limit trips while purchases are a preview', () => {
+    setPreview(true);
+    const e = entitlementsOf({ ...base, trips: [trip('a'), trip('b')] }, NOW);
+    expect(e).toMatchObject({ canCreateTrip: true, tripsPlanned: 2, tripsAllowed: undefined });
+    // AI imports cost money to run, so their limit stays.
+    expect(e.aiImportsLeft).toBe(FREE_LIMITS.aiImportsPerMonth);
   });
 
   it('does not count trips added from a shared link', () => {

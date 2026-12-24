@@ -365,6 +365,12 @@ async function main() {
       if (!invite) throw new Error(`No invite in what was shared: ${shared.text}`);
       await button('See who’s on this trip').waitFor();
     });
+    await step('A second trip is not blocked while nothing is for sale', async () => {
+      await page.goto(`${origin}/trips`);
+      await button('Plan another trip').click();
+      await page.waitForURL(/\/trip\/new/);
+      await button(/^Build my \d+-day plan$/).waitFor();
+    });
     await step('Plans show no price while nothing is for sale', async () => {
       await page.goto(`${origin}/paywall?reason=trip`);
       await text('Paid plans aren’t open yet').waitFor();

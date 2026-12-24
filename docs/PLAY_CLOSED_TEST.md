@@ -77,6 +77,6 @@ Precise location stays on the phone, except the point of a pin someone drops, wh
 > SPLIT THE COSTS
 > Log who paid for what, in any currency, and see who owes whom.
 >
-> Saving spots, sharing trips and splitting costs are free without limits. The free plan includes one planned trip and 15 AI imports a month.
+> Saving spots, sharing trips and splitting costs are free without limits. The free plan includes 15 AI imports a month.
 
 **Graphics:** icon `public/icon-512.png`, feature graphic `docs/play/feature-graphic.png`. Play also needs at least two phone screenshots, taken on a phone so the map shows.

@@ -161,6 +161,7 @@ The API runs on Render's free web service, defined in `render.yaml` (Node runtim
 *Decided 2026-11-16, from the second round of market research (`RESEARCH.md`).* Travyy is now positioned as the group trip app, so the free plan has to be generous exactly where the app spreads.
 - **Never limited:** saved spots, splitting costs, sharing a trip. The old 30-save cap is gone: it punished the habit the product depends on.
 - **Free:** 15 AI imports a calendar month and one planned trip. **Trip Pass** (one-off): one more trip for good, and unlimited AI imports for 30 days. **Pro:** no limits.
+- **No trip limit until billing opens** *(2026-12-24, for testers)*: while `billing.preview` is true, nobody is stopped at one trip, in test and store builds alike. Connecting real billing brings the limit back by itself; trips already planned stay.
 - **Running out of AI imports never blocks a save.** `extractPlaces(…, { ai: false })` skips the server's AI and reads the caption on the phone; the review screen says so and links to the plans. A blocked share from Instagram loses the user; a weaker result with an explanation is the upsell.
 - **Trips added from a shared link** carry `shared: true` and don't count as planned trips, so receiving a friend's plan never uses up the free one.
 - **All of it is one pure function,** `entitlementsOf(state, now)`, so the plans are unit-tested without rendering and can change in one file.
