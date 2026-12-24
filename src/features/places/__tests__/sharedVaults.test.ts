@@ -92,6 +92,7 @@ function fakeServer() {
       emoji: string | null;
       created_at: string;
       deleted_at: string | null;
+      invite_token?: string;
     }
   >();
   /** What `memberships` answers: vaults with someone besides the owner in them, that you can see. */
@@ -138,6 +139,9 @@ function fakeServer() {
       return [...vaults.keys()][0];
     },
     async leave() {},
+    async rotateInvite() {
+      return 'token-2';
+    },
     async stopSharing() {},
   };
   return { remote, spots, vaults, members, viewers, listed, now };
@@ -383,6 +387,43 @@ describe('shared vaults on your other devices', () => {
     await syncSharedVaults(server.remote);
     expect(store().vaults.filter((v) => v.id === vaultId)).toHaveLength(1);
     expect(store().places).toHaveLength(2);
+  });
+
+  it('sharing stopped on another device leaves the vault and its spots as they are here', async () => {
+    const { server, vaultId } = setUp();
+    const row = server.vaults.get(vaultId)!;
+    server.vaults.set(vaultId, { ...row, invite_token: 'token' });
+    server.members.add('ben');
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+    useAppStore.setState({ vaultSync: { dirty: {}, deleted: [] } });
+
+    // Stopped on her laptop: a new token, nobody left, every spot taken down.
+    server.vaults.set(vaultId, { ...row, invite_token: 'token-2' });
+    server.members.clear();
+    await server.remote.removeSpots([...server.spots.keys()]);
+    await syncSharedVaults(server.remote);
+    expect(store().shared).toEqual({});
+    expect(names(vaultId)).toEqual(['Artjuna', 'Bean Me Up']);
+    // Nothing to upload, so the backup isn't emptied either.
+    expect(store().vaultSync.dirty).toEqual({});
+  });
+
+  it('someone removed on another device: still shared, with the new link, and removals still arrive', async () => {
+    const { server, vaultId } = setUp();
+    const row = server.vaults.get(vaultId)!;
+    server.vaults.set(vaultId, { ...row, invite_token: 'token' });
+    server.members.add('ben').add('cara');
+    store().startSharing(vaultId, 'token');
+    await syncSharedVaults(server.remote);
+
+    server.vaults.set(vaultId, { ...row, invite_token: 'token-2' });
+    server.members.delete('ben');
+    const artjuna = [...server.spots.values()].find((s) => s.name === 'Artjuna')!;
+    await server.remote.removeSpots([artjuna.id]);
+    await syncSharedVaults(server.remote);
+    expect(store().shared[vaultId]).toMatchObject({ role: 'owner', inviteToken: 'token-2', people: 2 });
+    expect(names(vaultId)).toEqual(['Bean Me Up']);
   });
 
   it('never brings back a vault you deleted here, or one deleted for everyone', async () => {

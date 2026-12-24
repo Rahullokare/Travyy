@@ -82,7 +82,8 @@ export function VaultPeopleScreen({ id }: { id: string }) {
   const remove = async (person: VaultPerson) => {
     const ok = await confirm({
       title: `Remove ${person.name}?`,
-      message: 'They leave the vault and stop seeing new spots. The spots they added stay.',
+      message:
+        'They leave the vault and stop seeing new spots. The spots they added stay. The invite link changes, so send the new one to anyone who hasn’t joined yet.',
       confirmText: 'Remove',
       destructive: true,
     });
