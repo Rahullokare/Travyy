@@ -47,6 +47,16 @@ function fakeServer() {
     },
   };
   const remote: TripsRemote = {
+    // Nothing here is shared: see syncSharedTrips.test.ts for trips that are.
+    async shares() {
+      return [];
+    },
+    async trips() {
+      return [];
+    },
+    async ofTrips() {
+      return [];
+    },
     async saveTrips(rows) {
       for (const { stops, ...trip } of rows) {
         save('trips', [trip], ['currency', 'created_at']);

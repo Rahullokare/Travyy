@@ -124,6 +124,7 @@ describe('accounts', () => {
       'vault_spots',
       'trips',
       'trip_members',
+      'trip_invites',
       'trip_stops',
       'expenses',
       'settlements',
@@ -311,20 +312,22 @@ describe('a trip, to someone who is not on it', () => {
 });
 
 describe('joining with the invite link', () => {
+  const editLink = async () =>
+    (await as(ASHA, `select trip_invite_link($1, 'editor') as token`, [TRIP])).rows[0].token;
+
   it('lets Ben claim nothing he was not offered, and join as himself', async () => {
-    const { rows } = await asServer('select invite_token from trips where id = $1', [TRIP]);
-    const joined = await as(BEN, 'select join_trip($1) as trip', [rows[0].invite_token]);
+    const token = await editLink();
+    const joined = await as(BEN, 'select join_trip($1) as trip', [token]);
     assert.equal(joined.rows[0].trip, TRIP);
     // Tapping the link again changes nothing.
-    await as(BEN, 'select join_trip($1)', [rows[0].invite_token]);
+    await as(BEN, 'select join_trip($1)', [token]);
     const members = await as(BEN, 'select name, user_id from trip_members order by name');
     assert.equal(members.rows.length, 3);
     assert.equal(members.rows.filter((m) => m.user_id === BEN).length, 1);
   });
 
   it('lets Cara take over the name the organiser added for her', async () => {
-    const { rows } = await asServer('select invite_token from trips where id = $1', [TRIP]);
-    await as(CARA, 'select join_trip($1, $2)', [rows[0].invite_token, PRIYA_MEMBER]);
+    await as(CARA, 'select join_trip($1, $2)', [await editLink(), PRIYA_MEMBER]);
     const mine = await as(CARA, 'select id from trip_members where user_id = $1', [CARA]);
     assert.deepEqual(mine.rows, [{ id: PRIYA_MEMBER }]);
   });
@@ -383,10 +386,13 @@ describe('someone on a trip', () => {
     assert.equal((await as(BEN, `delete from trip_members where user_id = $1`, [CARA])).count, 0);
   });
 
-  it('cannot take the trip over, rename it or delete it', async () => {
+  it('can rename the trip, but not take it over or delete it', async () => {
     await refused(as(BEN, `update trips set owner_id = $1`, [BEN]), /permission denied/);
-    assert.equal((await as(BEN, `update trips set name = 'Ben’s trip'`)).count, 0);
+    assert.equal((await as(BEN, `update trips set name = 'Goa with Ben'`)).count, 1);
     assert.equal((await as(BEN, `delete from trips`)).count, 0);
+    // Marking it deleted goes through without doing anything: only the owner can.
+    await as(BEN, `update trips set deleted_at = now()`);
+    assert.equal((await as(ASHA, 'select deleted_at from trips')).rows[0].deleted_at, null);
   });
 
   it('cannot move a cost or a stop to another trip', async () => {

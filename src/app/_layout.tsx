@@ -177,6 +177,8 @@ function RootNavigator() {
           <Stack.Screen name="trip/new" options={modal('Plan a trip')} />
           <Stack.Screen name="trip/[id]" options={{ title: '' }} />
           <Stack.Screen name="trip/[id]/add" options={modal('Add stops')} />
+          <Stack.Screen name="trip/[id]/share" options={modal('Share trip')} />
+          <Stack.Screen name="trip/[id]/friends" options={modal('On this trip')} />
           <Stack.Screen name="trip/[id]/expense" options={modal('')} />
           <Stack.Screen name="trip/[id]/people" options={modal('')} />
           <Stack.Screen name="trip/[id]/payment" options={modal('')} />
@@ -196,6 +198,8 @@ function RootNavigator() {
         <Stack.Screen name="shared-vault" options={{ headerShown: false }} />
         {/* An invite to build a vault together: a friend's first screen, so also open before onboarding. */}
         <Stack.Screen name="join-vault" options={{ headerShown: false }} />
+        {/* An invite to plan a trip together, the same way. */}
+        <Stack.Screen name="join-trip" options={{ headerShown: false }} />
         {/* Someone's profile, /@username: what a profile link opens, so also open before onboarding. */}
         <Stack.Screen name="[handle]" options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         {/* Where Google sign-in comes back to: it can arrive before the rest of the app is ready. */}

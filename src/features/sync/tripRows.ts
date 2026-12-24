@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  CategorySchema,
   ExpenseSchema,
   MemberSchema,
   SettlementSchema,
@@ -34,10 +35,13 @@ export interface StopUpload {
   name: string;
   city: string | null;
   country_code: string | null;
-  category: string;
+  category: Place['category'];
   lat: number;
   lng: number;
 }
+
+/** A stop as another phone can use it: the place it's a copy of. */
+export type StopCopy = Omit<StopUpload, 'place_id' | 'day' | 'position'>;
 
 export interface TripUpload {
   id: string;
@@ -47,7 +51,21 @@ export interface TripUpload {
   from_link: boolean;
   created_at: string;
   stops: StopUpload[];
+  /**
+   * Shared trips only: the stops taken out here. Without it, every stop missing from `stops` goes,
+   * which would include ones a friend just added.
+   */
+  removed?: string[];
 }
+
+export const toStopCopy = (place: Place): StopCopy => ({
+  name: cut(place.name, 200),
+  city: place.city ?? null,
+  country_code: place.countryCode ?? null,
+  category: place.category,
+  lat: place.lat,
+  lng: place.lng,
+});
 
 /** A trip and its whole plan. Each stop carries a copy of its place: saved places are private. */
 export function toTripUpload(trip: Trip, places: ReadonlyMap<string, Place>): TripUpload {
@@ -59,17 +77,7 @@ export function toTripUpload(trip: Trip, places: ReadonlyMap<string, Place>): Tr
       // One place appears once per trip on the server; a place since deleted has nothing to copy.
       if (!place || seen.has(pid)) return;
       seen.add(pid);
-      stops.push({
-        place_id: pid,
-        day: clamp(day, 1, 60),
-        position,
-        name: cut(place.name, 200),
-        city: place.city ?? null,
-        country_code: place.countryCode ?? null,
-        category: place.category,
-        lat: place.lat,
-        lng: place.lng,
-      });
+      stops.push({ place_id: pid, day: clamp(day, 1, 60), position, ...toStopCopy(place) });
     });
   }
   return {
@@ -80,6 +88,30 @@ export function toTripUpload(trip: Trip, places: ReadonlyMap<string, Place>): Tr
     from_link: trip.shared === true,
     created_at: iso(trip.createdAt),
     stops,
+  };
+}
+
+/** The same for a trip friends are on too, whose plan was already merged with theirs. */
+export function toSharedTripUpload(
+  trip: Pick<Trip, 'id' | 'name' | 'city' | 'createdAt'>,
+  days: string[][],
+  removed: string[],
+  copyOf: (stopId: string) => StopCopy | undefined,
+): TripUpload {
+  return {
+    id: trip.id,
+    name: cut(trip.name, 120),
+    city: trip.city,
+    day_count: clamp(days.length, 1, 60),
+    from_link: false,
+    created_at: iso(trip.createdAt),
+    stops: days.flatMap((ids, day) =>
+      ids.flatMap((id, position) => {
+        const copy = copyOf(id);
+        return copy ? [{ place_id: id, day: clamp(day + 1, 1, 60), position, ...copy }] : [];
+      }),
+    ),
+    removed,
   };
 }
 
@@ -165,6 +197,7 @@ const Amount = z.coerce.number();
 
 const TripRowSchema = z.object({
   id: z.string(),
+  owner_id: z.string().optional(),
   name: z.string(),
   city: z.string().nullable(),
   day_count: z.number().int(),
@@ -183,10 +216,28 @@ const StopRowSchema = z.object({
   place_id: z.string().nullable(),
   day: z.number().int(),
   position: z.number().int(),
+  // The copy of the place: what a friend's phone, which doesn't have the place saved, shows.
+  name: z.string().min(1).optional(),
+  city: z.string().nullish(),
+  country_code: z.string().nullish(),
+  category: CategorySchema.optional().catch('other'),
+  lat: z.number().min(-90).max(90).optional(),
+  lng: z.number().min(-180).max(180).optional(),
 });
 export type StopRow = z.infer<typeof StopRowSchema>;
 
 export const parseStopRow = (raw: unknown): StopRow | undefined => StopRowSchema.safeParse(raw).data;
+
+/** Stop ids per day, in order: the shape `mergePlan` works on. */
+export function planFromStops(dayCount: number, stops: StopRow[]): string[][] {
+  const count = Math.max(1, dayCount, ...stops.map((s) => s.day));
+  return Array.from({ length: count }, (_, i) =>
+    stops
+      .filter((s) => s.day === i + 1 && s.place_id)
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+      .map((s) => s.place_id as string),
+  );
+}
 
 /**
  * Rebuilds a trip's days from its live stops. Stops whose place isn't saved on this phone are
@@ -197,13 +248,9 @@ export function tripFromRow(
   stops: StopRow[],
   hasPlace: (id: string) => boolean,
 ): Trip | undefined {
-  const dayCount = Math.max(1, row.day_count, ...stops.map((s) => s.day));
-  const days = Array.from({ length: dayCount }, (_, i) => ({
+  const days = planFromStops(row.day_count, stops).map((ids, i) => ({
     day: i + 1,
-    placeIds: stops
-      .filter((s) => s.day === i + 1 && s.place_id && hasPlace(s.place_id))
-      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
-      .map((s) => s.place_id as string),
+    placeIds: ids.filter(hasPlace),
   }));
   return TripSchema.safeParse({
     id: row.id,

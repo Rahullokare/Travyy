@@ -159,12 +159,38 @@ export function supabaseTrips(client: SupabaseClient): TripsRemote {
       if (error) throw error;
       return data ?? [];
     },
+    async shares() {
+      const { data, error } = await client.rpc('my_shared_trips');
+      // The database doesn't have live trips yet (20261224000000): everything else still syncs.
+      if (error?.code === 'PGRST202') return undefined;
+      if (error) throw error;
+      return data ?? [];
+    },
+    async trips(ids) {
+      const { data, error } = await client.from('trips').select('*').in('id', ids);
+      if (error) throw error;
+      return data ?? [];
+    },
+    async ofTrips(table, tripIds) {
+      const all: unknown[] = [];
+      for (let offset = 0; ; offset += STOPS_PAGE) {
+        const { data, error } = await client
+          .from(table)
+          .select('*')
+          .in('trip_id', tripIds)
+          .order('id', { ascending: true })
+          .range(offset, offset + STOPS_PAGE - 1);
+        if (error) throw error;
+        all.push(...(data ?? []));
+        if ((data ?? []).length < STOPS_PAGE) return all;
+      }
+    },
     async stops(tripIds) {
       const all: unknown[] = [];
       for (let offset = 0; ; offset += STOPS_PAGE) {
         const { data, error } = await client
           .from('trip_stops')
-          .select('id, trip_id, place_id, day, position')
+          .select('id, trip_id, place_id, day, position, name, city, country_code, category, lat, lng')
           .in('trip_id', tripIds)
           .is('deleted_at', null)
           .order('id', { ascending: true })

@@ -184,7 +184,7 @@ The API runs on Render's free web service, defined in `render.yaml` (Node runtim
 - **Base64 and UTF-8 are written by hand** (40 lines, tested with accents, CJK and emoji) because `btoa`, `TextEncoder` and `Buffer` aren't all present on Hermes, browsers and Jest.
 - **The route is open before onboarding,** like the share receiver. Adding the trip marks a new visitor as onboarded (they already have real data) and the tabs layout opens the trip once it has mounted (`importInbox.ts`), the same hand-off that shares before onboarding use. Because the route is open to everyone, the router can also fall back to it for a new visitor who opens `/`; without a `d` parameter it redirects to onboarding.
 - **Phones need `EXPO_PUBLIC_WEB_URL`** (where the web build is hosted) to make a link; without it they share the text itinerary, as before. The web app uses its own address.
-- **It's a copy, not a shared space.** Live group trips need sync (below). The link format has a version number so a future link can point at a synced trip instead.
+- **It's a copy, not a shared space.** For friends on the same plan, see live trips (26).
 
 ### 21. Analytics delivery: PostHog over plain HTTP
 *Decided 2026-11-16.* `track()` now sends to PostHog's capture endpoint when `EXPO_PUBLIC_POSTHOG_KEY` is set, with `fetch` and no SDK: nothing native, the same code on all three platforms. Events carry only their typed props (counts, categories, plan names), never a place name, link, caption or amount. The id is a random UUID kept on the device, with person profiles off. New events cover the money funnel: `paywall_viewed`, `purchase_completed`, `ai_quota_reached`, `booking_opened`, `trip_shared`, `shared_trip_opened`, `shared_trip_imported`. The privacy policy has to mention it before the key is set in a store build.
@@ -236,6 +236,15 @@ The API runs on Render's free web service, defined in `render.yaml` (Node runtim
 - **Removing a stop only changes the plan:** the place stays saved and its costs stay in Money (16).
 - **Buttons, not drag and drop:** they work with a screen reader, a mouse and a thumb, and need no gesture library, which would be a new native module.
 
+### 26. Live trips: friends on the same plan
+*Decided 2026-12-24.* Sharing a trip (`/trip/[id]/share`) now offers "Plan it together" beside the copy link (20). Friends who open `/join-trip?t=…` join the same trip.
+- **Two links, two roles** (migration `20261224000000_live_trips.sql`). Editors change the plan and see and add costs. Viewers see the plan and who's on the trip, not the costs. Tokens live in `trip_invites`, which no one can read directly: `trips.invite_token` was readable by everyone on the trip, so a viewer could have used it to become an editor, and it no longer opens anything. Removing someone cancels both links; making someone view-only cancels the edit link, because they hold it.
+- **Plans merge stop by stop** (`sync/mergePlan.ts`). A trip used to be one record, last write wins, which would drop a friend's new stop whenever two phones saved at once. For a shared trip the phone remembers the plan it last agreed on with the server (`tripShares[id].base`), replays its own changes on the server's current plan, and tells `save_trips` exactly which stops it took out. When two people move the same stop, the later save wins. Trips that aren't shared sync as before.
+- **Places are copies**, as in shared vaults: a friend's stop joins your saves under an id of its own, and `tripShares[id].links` maps it to the stop's id. The same place added by two friends shows once (`twins`).
+- **Costs:** a member who joins can claim a name the organiser already added. Leaving keeps the name if costs mention it. A phone that gets a trip's ledger for the first time downloads all of its costs, whatever the cursors say.
+- **How live:** an open trip asks `trip_changed_at` every 10 seconds and syncs when the answer changes (`useLiveTrip`). Chosen over Supabase Realtime for now: no socket, no publication to configure, and the same sync path as everything else. Realtime can replace the timer without touching the rest.
+- *Known edges:* deleting a place from your saves takes it out of a trip you can edit, for everyone; in a trip you only view, it comes back with the next sync. Friends can't rename a trip yet (nobody can).
+
 ### 23. The database: Postgres on Supabase, guarded by row-level security
 *Decided 2026-11-16.* The full reasoning, schema and build order are in `docs/BACKEND.md`. In short: the phone talks to Supabase directly, the database decides who sees what, and the Node API stays for AI and webhooks. The schema is in `supabase/migrations/`; `supabase/tests/` applies it to an in-process Postgres (PGlite, so no Docker and no Supabase project) and tries to break every access rule, in CI on every push. Nothing in the app uses the tables yet: sync of saved places is next.
 
@@ -246,7 +255,6 @@ The stack stays: Expo + React Native for the three clients, the small Node API f
 | Next | What it takes | Why this choice |
 |---|---|---|
 | Store billing | RevenueCat provider behind `BillingProvider`; products in both stores; a webhook to the API so the server knows who is Pro | One SDK for Play, App Store and web; handles receipts, trials, regional prices and restores |
-| Live group trips | Supabase Postgres: `trips`, `trip_members`, `trip_places`, `expenses`, `settlements`, with row-level security by membership; Realtime for changes; the local stores stay the source the UI reads, with a sync queue | Accounts already run on Supabase; RLS keeps authorisation in the database; local-first stays, so the app still works on a plane |
 | Storage at scale | Move the stores from AsyncStorage to SQLite (`expo-sqlite`) when sync lands | A sync queue and thousands of rows don't belong in one JSON blob |
 | Server-side limits | Count AI imports per account in Postgres; keep the per-IP limit for anonymous use | The phone's count is advisory |
 | Crash reporting | Sentry in `logger.report` | The seam exists |
