@@ -397,6 +397,7 @@ async function main() {
       await text(/Asha invited you/).waitFor();
       await button('Sign in to join').click();
       await page.getByTestId('google-sign-in').filter({ visible: true }).click();
+      await button('Join trip').waitFor();
     });
     await step('The guest joins and sees the plan', async () => {
       await button('Join trip').click();
