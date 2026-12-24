@@ -12,6 +12,7 @@ import { stopCosts } from '@/features/expenses/ledger';
 import { ledgerAsText, tripDeleteMessage } from '@/features/expenses/share';
 import { CATEGORY_META } from '@/features/places/categories';
 import { PlaceRow } from '@/features/places/components/PlaceRow';
+import { plural } from '@/features/places/vault';
 import { track } from '@/shared/lib/analytics';
 import { formatDistance, totalRouteMeters, walkingMinutes } from '@/shared/lib/geo';
 import { confirm, haptics, openWalkingDirections, shareText } from '@/shared/lib/platform';
@@ -30,12 +31,11 @@ import {
   Segmented,
   Text,
 } from '@/shared/ui';
-import { useAppStore, useLedgerStore } from '@/store';
+import { useAppStore, useCanEditTrip, useLedgerStore } from '@/store';
 import { StopEditRow } from '../components/StopEditRow';
 import { DAY_COLORS } from '../dayColors';
 import type { PlanEdit } from '../dayPlan';
-import { tripAsText } from '../share';
-import { tripShareUrl } from '../shareLink';
+import { useLiveTrip } from '../sharing';
 
 type TripView = 'plan' | 'money';
 const VIEW_OPTIONS = [
@@ -61,10 +61,16 @@ export function TripDetailScreen({ id }: { id: string }) {
   const removeTrip = useAppStore((s) => s.removeTrip);
   const ledger = useLedgerStore((s) => s.ledgers[id]);
   const [day, setDay] = useState(0);
-  const [view, setView] = useState<TripView>('plan');
-  const [editing, setEditing] = useState(false);
+  const share = useAppStore((s) => s.tripShares[id]);
+  // Someone who joined to look: no edit controls, and no costs. Can change while this is open.
+  const canEdit = useCanEditTrip(id);
+  const [chosenView, setView] = useState<TripView>('plan');
+  const view = canEdit ? chosenView : 'plan';
+  const [wantsEdit, setEditing] = useState(false);
+  const editing = canEdit && wantsEdit;
   const mapRef = useRef<MapHandle>(null);
   useRefreshProvisionalRates(ledger);
+  useLiveTrip(id);
 
   const byId = useMemo(() => new globalThis.Map(allPlaces.map((p) => [p.id, p])), [allPlaces]);
   const dayIndex = trip ? Math.min(day, trip.days.length - 1) : 0;
@@ -127,11 +133,8 @@ export function TripDetailScreen({ id }: { id: string }) {
     }
   };
 
-  const shareTrip = () => {
-    const link = tripShareUrl(trip, byId);
-    track('trip_shared', { stops: trip.days.reduce((n, d) => n + d.placeIds.length, 0), link: !!link });
-    void shareText(tripAsText(trip, byId, link), trip.name);
-  };
+  const shareTrip = () => router.push({ pathname: '/trip/[id]/share', params: { id: trip.id } });
+  const openFriends = () => router.push({ pathname: '/trip/[id]/friends', params: { id: trip.id } });
 
   const shareMoney = () => {
     if (!ledger) return;
@@ -143,7 +146,10 @@ export function TripDetailScreen({ id }: { id: string }) {
     if (
       await confirm({
         title: 'Delete trip?',
-        message: tripDeleteMessage(ledger),
+        message:
+          share && share.people > 1
+            ? `It’s deleted for everyone on it. ${tripDeleteMessage(ledger)}`
+            : tripDeleteMessage(ledger),
         confirmText: 'Delete',
         destructive: true,
       })
@@ -177,7 +183,7 @@ export function TripDetailScreen({ id }: { id: string }) {
             Day {dayIndex + 1} · {stops.length} stop
             {stops.length === 1 ? '' : 's'}
           </Text>
-          {stops.length > 0 ? (
+          {canEdit && stops.length > 0 ? (
             <Chip
               label={editing ? 'Done' : 'Edit'}
               icon={editing ? 'checkmark' : 'create-outline'}
@@ -244,12 +250,14 @@ export function TripDetailScreen({ id }: { id: string }) {
                     indexColor={color}
                     onPress={() => router.push(`/place/${p.id}`)}
                   />
-                  <StopCostRow
-                    tripId={trip.id}
-                    ledger={ledger}
-                    place={p}
-                    onOpenMoney={() => setView('money')}
-                  />
+                  {canEdit ? (
+                    <StopCostRow
+                      tripId={trip.id}
+                      ledger={ledger}
+                      place={p}
+                      onOpenMoney={() => setView('money')}
+                    />
+                  ) : null}
                 </>
               )}
             </View>
@@ -259,18 +267,22 @@ export function TripDetailScreen({ id }: { id: string }) {
         <EmptyState
           icon="calendar-outline"
           title="Nothing planned this day"
-          body="Add a stop from your saves, or move one here from another day."
+          body={
+            canEdit ? 'Add a stop from your saves, or move one here from another day.' : 'A free day, so far.'
+          }
         />
       )}
       <View style={styles.actions}>
-        <Button title="Add stops" iconName="add" variant="secondary" onPress={addStops} />
+        {canEdit ? <Button title="Add stops" iconName="add" variant="secondary" onPress={addStops} /> : null}
         <Button
           title="Start day in Google Maps"
           iconName="walk"
           disabled={stops.length === 0}
           onPress={() => openWalkingDirections(stops)}
         />
-        <Button title="Re-plan days" iconName="shuffle" variant="ghost" size="md" onPress={onReplan} />
+        {canEdit ? (
+          <Button title="Re-plan days" iconName="shuffle" variant="ghost" size="md" onPress={onReplan} />
+        ) : null}
       </View>
       <View style={styles.booking}>
         <BookingOffers offers={cityOffers(trip.city, PARTNER_IDS)} from="trip" />
@@ -314,28 +326,42 @@ export function TripDetailScreen({ id }: { id: string }) {
                   onPress={shareMoney}
                 />
               ) : null}
-              <IconButton
-                icon="trash-outline"
-                variant="tinted"
-                size={18}
-                color="danger"
-                accessibilityLabel="Delete trip"
-                onPress={onDelete}
-              />
+              {/* A trip you joined isn't yours to delete: leaving it is under who's on it. */}
+              {!share || share.role === 'owner' ? (
+                <IconButton
+                  icon="trash-outline"
+                  variant="tinted"
+                  size={18}
+                  color="danger"
+                  accessibilityLabel="Delete trip"
+                  onPress={onDelete}
+                />
+              ) : null}
             </View>
           ),
         }}
       />
       <View style={styles.switcher}>
-        <Segmented
-          options={VIEW_OPTIONS}
-          value={view}
-          accessibilityLabel="Trip view"
-          onChange={(next) => {
-            if (next !== view) haptics.selection();
-            setView(next);
-          }}
-        />
+        {canEdit ? (
+          <Segmented
+            options={VIEW_OPTIONS}
+            value={view}
+            accessibilityLabel="Trip view"
+            onChange={(next) => {
+              if (next !== view) haptics.selection();
+              setView(next);
+            }}
+          />
+        ) : null}
+        {share ? (
+          <View style={styles.sharedRow}>
+            <Chip
+              icon={share.role === 'viewer' ? 'eye-outline' : 'people'}
+              label={`${plural(share.people, 'person', 'people')}${share.role === 'viewer' ? ' · View only' : ' on this trip'}`}
+              onPress={openFriends}
+            />
+          </View>
+        ) : null}
       </View>
       {view === 'money' ? (
         <TripMoney trip={trip} />
@@ -365,6 +391,7 @@ const useStyles = makeStyles((t) => ({
   switcher: {
     paddingHorizontal: spacing.gutter,
     paddingBottom: spacing.md,
+    gap: spacing.sm,
     width: '100%',
     maxWidth: CONTENT_MAX_WIDTH,
     alignSelf: 'center',
@@ -381,6 +408,7 @@ const useStyles = makeStyles((t) => ({
   stop: { paddingBottom: 10 },
   // Joins each stop number to the next, so the day reads as a route rather than a list.
   connector: { position: 'absolute', left: 36, width: 2, top: 50, bottom: -18, borderRadius: 1 },
+  sharedRow: { flexDirection: 'row' },
   split: { flex: 1, flexDirection: 'row' },
   panel: { width: 420, borderRightWidth: 1, borderRightColor: t.colors.border },
   mapNarrow: { height: 240 },

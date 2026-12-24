@@ -46,9 +46,9 @@ Without this, an https link opens the web app even when Travyy is installed.
 
 - **iOS:** `ios.associatedDomains: ['applinks:<name>.netlify.app']` in `app.config.ts`, and
   `public/.well-known/apple-app-site-association` listing `<Team ID>.app.travyy` and the paths
-  `/join-vault*`, `/shared*`. The Team ID is in the Apple Developer account.
+  `/join-vault*`, `/join-trip*`, `/shared*`. The Team ID is in the Apple Developer account.
 - **Android (done for preview builds):** `android.intentFilters` in `app.config.ts` claims
-  `/join-vault`, `/shared-vault` and `/shared` on the web host, and
+  `/join-vault`, `/join-trip`, `/shared-vault` and `/shared` on the web host, and
   `public/.well-known/assetlinks.json` lists `app.travyy.preview` with its EAS keystore's SHA-256.
   Before a production or development build, add an entry for `app.travyy` / `app.travyy.dev` with
   that build's fingerprint (`npx eas-cli credentials -p android`). For builds shipped through Google

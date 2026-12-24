@@ -1,10 +1,12 @@
 export {
+  canEditTrip,
   hydration,
   MAX_BIO_LENGTH,
   MAX_NAME_LENGTH,
   monthKey,
   sanitize,
   useAppStore,
+  useCanEditTrip,
   type AccountState,
   type AppearancePreference,
   type AppState,
@@ -13,6 +15,8 @@ export {
   type ProfileState,
   type RemoteSpot,
   type SharedVault,
+  type TripRole,
+  type TripShare,
   type VaultSyncState,
 } from './appStore';
 export {

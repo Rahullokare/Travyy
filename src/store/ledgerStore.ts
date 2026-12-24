@@ -122,6 +122,8 @@ export interface LedgerActions {
   removeSettlement: (tripId: string, settlementId: string) => void;
   /** Forgets a trip's ledger here. The trip's own deletion takes its records off the backup. */
   removeLedger: (tripId: string) => void;
+  /** Takes over the currency friends already settle in. Only for a ledger with nothing entered. */
+  adoptCurrency: (tripId: string, currency: string) => void;
   /** Queues every record for upload: an account was just attached to this phone. */
   queueAll: () => void;
   /** Clears what was uploaded, unless it changed again while the upload was running. */
@@ -256,6 +258,8 @@ export const useLedgerStore = create<LedgerStore>()(
             },
           });
         },
+
+        adoptCurrency: (tripId, currency) => update(tripId, (l) => (hasEntries(l) ? l : { ...l, currency })),
 
         queueAll: () =>
           set({
