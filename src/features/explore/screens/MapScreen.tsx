@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { BackHandler, Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LatLng, Place } from '@/domain/models';
@@ -58,6 +58,18 @@ export function MapScreen() {
       setPicking(true);
     }
   }
+
+  // Android's Back puts the pin away; without this it would leave the app.
+  useFocusEffect(
+    useCallback(() => {
+      if (!picking || Platform.OS === 'web') return;
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        setPicking(false);
+        return true;
+      });
+      return () => back.remove();
+    }, [picking]),
+  );
 
   const cities = useMemo(() => knownCities(places), [places]);
   const yours = useMemo(

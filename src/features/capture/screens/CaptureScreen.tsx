@@ -29,6 +29,7 @@ import { useAppStore } from '@/store';
 import { extractPlaces, type ExtractionInput, type ExtractionResult } from '../api/extract';
 import { searchPlaces } from '../api/geocoding';
 import { detectPlatform, extractUrl, PLATFORM_LABEL } from '../links';
+import { noPlacesMessage } from '../noPlacesMessage';
 
 const NEW_VAULT = 'new';
 
@@ -346,13 +347,7 @@ function Review({ result, onRestart }: { result: ExtractionResult; onRestart: ()
 
         {candidates.length === 0 ? (
           <Card style={styles.gap}>
-            <Text>
-              {result.platform === 'instagram'
-                ? env.apiUrl
-                  ? 'We couldn’t read this post’s caption. It may be private, or Instagram blocked the request. Copy the caption, or just the place names, and paste it here. Your link is kept.'
-                  : 'Instagram doesn’t let apps read captions. Copy the caption, or just the place names, from the post and paste it here. Your link is kept.'
-                : 'We couldn’t spot a place name. Paste the caption, or type the place name and city.'}
-            </Text>
+            <Text>{noPlacesMessage(result, !!env.apiUrl)}</Text>
             <Button title="Add caption or place name" variant="secondary" onPress={onRestart} />
           </Card>
         ) : null}
