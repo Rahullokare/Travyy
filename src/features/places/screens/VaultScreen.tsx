@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Category } from '@/domain/models';
 import { useEntitlements } from '@/features/paywall/entitlements';
@@ -65,6 +65,23 @@ export function VaultScreen({ id }: { id: string }) {
 
   const all = useMemo(() => vault?.places ?? [], [vault]);
   const shown = useMemo(() => (category ? all.filter((p) => p.category === category) : all), [all, category]);
+
+  // Coming back from "Add spots" with new pins: bring them into view. Only on return, so the map
+  // doesn't move under your finger when a friend's change syncs in.
+  const latest = useRef(shown);
+  useEffect(() => {
+    latest.current = shown;
+  }, [shown]);
+  const lastSeen = useRef<Set<string>>(undefined);
+  useFocusEffect(
+    useCallback(() => {
+      const before = lastSeen.current;
+      if (before && latest.current.some((p) => !before.has(p.id))) mapRef.current?.fitTo(latest.current);
+      return () => {
+        lastSeen.current = new Set(latest.current.map((p) => p.id));
+      };
+    }, []),
+  );
   const categories = useMemo(() => categoryCounts(all), [all]);
   const cities = useMemo(() => groupByCity(all), [all]);
   const sections = useMemo<SpotSection[]>(
