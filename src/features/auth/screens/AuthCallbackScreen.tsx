@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ export function AuthCallbackScreen() {
   const styles = useStyles();
   const { colors } = useTheme();
   const params = useLocalSearchParams();
+  const navigation = useNavigation();
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -31,8 +32,14 @@ export function AuthCallbackScreen() {
         if (Platform.OS === 'web') {
           track('signed_in', { method: 'google' });
           router.replace(takeReturnPath() as never);
-        } else if (router.canGoBack()) router.back();
-        else router.replace('/');
+        } else if (navigation.getState()?.routes.some((r) => r.name === 'sign-in')) {
+          // Opened over the sign-in screen (an invite link): that one closes itself next.
+          router.back();
+        } else {
+          // Opened over onboarding, which the root layout takes away the moment there's a session.
+          // Going back would then have nowhere to go and leave this screen up for good.
+          router.replace('/');
+        }
       })
       .catch((e: unknown) => {
         if (!live) return;
