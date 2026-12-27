@@ -65,6 +65,7 @@ export function MapSheet({
   header,
   children,
   peekKey,
+  peekHeight = PEEK,
 }: {
   mapRef?: Ref<MapHandle>;
   markers: MapMarker[];
@@ -83,6 +84,8 @@ export function MapSheet({
   children: ReactNode;
   /** Changing this to a value (a selected pin's id) pulls the sheet down so the map is in view. */
   peekKey?: string;
+  /** For a header taller than the usual title, progress and filters. */
+  peekHeight?: number;
 }) {
   const styles = useStyles();
   const { dark } = useTheme();
@@ -93,10 +96,10 @@ export function MapSheet({
 
   const stops = useMemo(() => {
     const full = insets.top + TOP_GAP;
-    const peek = Math.max(full, height - PEEK - insets.bottom);
+    const peek = Math.max(full, height - peekHeight - insets.bottom);
     const half = Math.min(peek, Math.max(full, Math.round(height * HALF)));
     return { full, half, peek };
-  }, [height, insets.top, insets.bottom]);
+  }, [height, peekHeight, insets.top, insets.bottom]);
 
   const y = useSharedValue(stops.half);
   const at = useRef<SheetStop>('half');

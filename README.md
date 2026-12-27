@@ -54,7 +54,7 @@ On a phone there are two options:
 - **Save from any link:** paste an Instagram, TikTok, YouTube or Google Maps link, a caption, or a place name, with a review step before anything is saved.
 - **Map of everything you've saved:** category-coloured pins and city filters, on MapLibre with free OpenFreeMap tiles everywhere (no Google key). On desktop and tablets you get a split list + map layout.
 - **Saves vault:** countries, then cities, then spots grouped by category, so a hundred saves is still a short screen. Search at every level ignores accents and word order ("cafe goa"); in a city you can sort by nearest and hide visited.
-- **Your vaults:** make collections like "Cafés to try" or "Goa weekend", each with its own map, a visited progress bar and one-tap trip planning. Pick a vault while saving from a reel, and ❤ spots to fill the Liked vault.
+- **Your vaults:** make collections like "Cafés to try" or "Goa weekend", each with its own map and a visited progress bar. One tap turns a vault into a day-by-day trip on the map, with days of their own for towns that are far apart. Pick a vault while saving from a reel, and ❤ spots to fill the Liked vault.
 - **Share a vault:** send a copy as a link that opens on a map in any browser, or invite friends to build it together, with everyone's spots synced to everyone's phone.
 - **Auto trip planner:** groups spots by neighbourhood into balanced days and orders each day as a walking route, then hands off to Google Maps.
 - **Saved spots nearby:** a banner when you're close to something you saved.
