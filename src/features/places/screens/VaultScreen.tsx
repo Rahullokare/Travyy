@@ -4,6 +4,9 @@ import { View } from 'react-native';
 import type { Category } from '@/domain/models';
 import { useEntitlements } from '@/features/paywall/entitlements';
 import { syncNow } from '@/features/sync/useAccountSync';
+import { tripFromVault, tripMadeFrom } from '@/features/trips/vaultTrip';
+import { track } from '@/shared/lib/analytics';
+import { haptics } from '@/shared/lib/platform';
 import { useUserLocation } from '@/shared/lib/useUserLocation';
 import type { MapHandle } from '@/shared/map';
 import { makeStyles, radius, spacing } from '@/shared/theme';
@@ -32,6 +35,8 @@ import { ALL_VAULT_ID, LIKED_VAULT_ID, vaultSummary } from '../vaults';
 
 /** Fewer spots than this in one city and a plan isn't worth making. */
 const MIN_TO_PLAN = 3;
+/** The pulled-down sheet still shows the trip button and the filters under it. */
+const PEEK_WITH_PLAN = 236;
 
 /** Back to where you came from; after a web refresh there's nothing behind, so the Vaults tab. */
 export function goBack() {
@@ -50,6 +55,8 @@ export function VaultScreen({ id }: { id: string }) {
   const vaults = useAppStore((s) => s.vaults);
   const vault = useMemo(() => vaultSummary(id, vaults, places), [id, vaults, places]);
   const { canCreateTrip } = useEntitlements();
+  const trips = useAppStore((s) => s.trips);
+  const createTrip = useAppStore((s) => s.createTrip);
   const share = useAppStore((s) => s.shared[id]);
   const isShared = !!share;
   const people = useVaultPeople(id, isShared);
@@ -82,6 +89,8 @@ export function VaultScreen({ id }: { id: string }) {
       };
     }, []),
   );
+  const plan = useMemo(() => (vault ? tripFromVault(vault) : undefined), [vault]);
+  const planned = useMemo(() => (plan ? tripMadeFrom(plan, trips) : undefined), [plan, trips]);
   const categories = useMemo(() => categoryCounts(all), [all]);
   const cities = useMemo(() => groupByCity(all), [all]);
   const sections = useMemo<SpotSection[]>(
@@ -122,6 +131,19 @@ export function VaultScreen({ id }: { id: string }) {
       pathname: '/trip/new',
       params: vault.custom ? { city: plannable.city, vault: vault.id } : { city: plannable.city },
     });
+  };
+  /** One tap: the whole plan, made and opened. Coming back and tapping again opens the same trip. */
+  const makeTrip = () => {
+    if (!plan) return;
+    let tripId = planned?.id;
+    if (!tripId) {
+      if (!canCreateTrip) return router.push({ pathname: '/paywall', params: { reason: 'trip' } });
+      const { name, city, placeIds, days } = plan;
+      tripId = createTrip({ name, city, placeIds, days });
+      track('trip_created', { days, stops: placeIds.length, from: 'vault' });
+      haptics.success();
+    }
+    router.push(`/trip/${tripId}`);
   };
   const filterTo = (next?: Category) => {
     setCategory(next);
@@ -223,9 +245,31 @@ export function VaultScreen({ id }: { id: string }) {
           </Text>
         </PressableScale>
       ) : null}
+      {plan ? (
+        <View style={styles.plan}>
+          <Button
+            title={planned ? 'Open my trip' : `Plan my ${plan.days}-day trip`}
+            iconName={planned ? 'map' : 'sparkles'}
+            size="md"
+            onPress={makeTrip}
+          />
+          {plan.placeIds.length < total ? (
+            <Text variant="caption" style={styles.planNote}>
+              {plan.placeIds.length} of {total} spots{plan.country ? `, the ones in ${plan.country}` : ''}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       {total ? (
         <ChipRow>
-          {plannable ? <Chip label="Plan a trip" icon="sparkles" color="#D14318" onPress={planTrip} /> : null}
+          {plannable ? (
+            <Chip
+              label={plan ? 'Choose days and spots' : 'Plan a trip'}
+              icon={plan ? 'options-outline' : 'sparkles'}
+              color="#D14318"
+              onPress={planTrip}
+            />
+          ) : null}
           <Chip label={`All ${total}`} selected={!category} onPress={() => filterTo(undefined)} />
           {categories.map(([c, n]) => (
             <Chip
@@ -252,6 +296,7 @@ export function VaultScreen({ id }: { id: string }) {
       onMarkerPress={setSelectedId}
       onMapPress={() => setSelectedId(undefined)}
       peekKey={selectedId}
+      peekHeight={plan ? PEEK_WITH_PLAN : undefined}
       topBar={topBar}
       floating={
         <>
@@ -335,6 +380,8 @@ const useStyles = makeStyles((t) => ({
     overflow: 'hidden',
   },
   fill: { height: 6, borderRadius: 3, backgroundColor: t.colors.success },
+  plan: { paddingHorizontal: spacing.gutter, gap: 6 },
+  planNote: { textAlign: 'center' },
   sharedRow: {
     flexDirection: 'row',
     alignItems: 'center',

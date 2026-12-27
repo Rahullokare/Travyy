@@ -78,11 +78,15 @@ const PLACES = [
   { name: 'Baga Beach', lat: 15.5553, lon: 73.7517, category: 'natural', type: 'beach' },
   { name: 'Fort Aguada', lat: 15.4925, lon: 73.7737, category: 'tourism', type: 'attraction' },
 ];
+/** Saved later, for the vault: another town, too far from the first two for the same day. */
+const FAR_PLACES = [
+  { name: 'Palolem Beach', lat: 15.01, lon: 74.0232, category: 'natural', type: 'beach', city: 'Canacona' },
+];
 const hit = (p) => ({
   ...p,
-  display_name: `${p.name}, Goa, India`,
+  display_name: `${p.name}, ${p.city ?? 'Goa'}, India`,
   importance: 0.5,
-  address: { city: 'Goa', country: 'India', country_code: 'in' },
+  address: { city: p.city ?? 'Goa', country: 'India', country_code: 'in' },
 });
 
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -235,9 +239,11 @@ async function standIns(context, origin, user, database) {
       if (url.hostname === 'nominatim.openstreetmap.org') {
         if (url.pathname === '/search') {
           const q = url.searchParams.get('q').toLowerCase();
-          return json(PLACES.filter((p) => p.name.toLowerCase().includes(q)).map(hit));
+          return json([...PLACES, ...FAR_PLACES].filter((p) => p.name.toLowerCase().includes(q)).map(hit));
         }
-        const at = PLACES.find((p) => Math.abs(p.lat - Number(url.searchParams.get('lat'))) < 0.001);
+        const at = [...PLACES, ...FAR_PLACES].find(
+          (p) => Math.abs(p.lat - Number(url.searchParams.get('lat'))) < 0.001,
+        );
         return json(at ? hit(at) : { error: 'Unable to geocode' });
       }
       if (url.hostname === 'tiles.openfreemap.org') return json({ version: 8, sources: {}, layers: [] });
@@ -324,13 +330,13 @@ async function main() {
       await signIn();
       await text('To visit').waitFor();
     });
-    for (const place of PLACES) {
-      await step(`Save ${place.name}`, async () => {
+    const save = (place) =>
+      step(`Save ${place.name}`, async () => {
         await page.goto(`${origin}/search-place`);
         await page.getByLabel('Place to search for').fill(place.name);
         await button('Search').click();
         await button(place.name).click();
-        await text('In Goa, India').waitFor();
+        await text(`In ${place.city ?? 'Goa'}, India`).waitFor();
         await button('Save spot').click();
         await page.waitForURL(/\/place\//);
         await text(place.name).waitFor();
@@ -338,7 +344,7 @@ async function main() {
           mine.writes.some((w) => w.to === 'places' && w.body.includes(place.name)),
         );
       });
-    }
+    for (const place of PLACES) await save(place);
     await step('Plan a trip', async () => {
       await page.goto(`${origin}/trip/new`);
       await button(/^Build my \d+-day plan$/).click();
@@ -424,6 +430,32 @@ async function main() {
       await page.goto(`${origin}/trips`);
       await text('Goa getaway').click();
       await text('Day 1 · 1 stop').waitFor();
+    });
+    for (const place of FAR_PLACES) await save(place);
+    await step('Fill a vault', async () => {
+      await page.goto(`${origin}/vaults/new`);
+      await page.getByLabel('Name').fill('Beach week');
+      await button('Create vault').click();
+      await button('Add spots').click();
+      for (const p of [...PLACES, ...FAR_PLACES])
+        await page.getByRole('checkbox', { name: p.name }).filter({ visible: true }).click();
+      await button('Add 3 spots').click();
+      await button('Plan my 2-day trip').waitFor();
+    });
+    await step('One tap plans the vault, a day for each town', async () => {
+      await button('Plan my 2-day trip').click();
+      await page.waitForURL(/\/trip\/[0-9a-f-]{36}/);
+      await text('Day 1 · 2 stops').waitFor();
+      await button('Day 2').click();
+      await text('Palolem Beach').waitFor();
+      await until('the trip to be backed up', () =>
+        mine.writes.some((w) => w.to === 'rpc/save_trips' && w.body.includes('Beach week')),
+      );
+    });
+    await step('Back in the vault, the button opens that trip', async () => {
+      await page.goBack();
+      await button('Open my trip').click();
+      await text('Day 1 · 2 stops').waitFor();
     });
     clean(mine);
 

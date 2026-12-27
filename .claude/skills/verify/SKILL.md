@@ -29,8 +29,9 @@ node .claude/skills/verify/walkthrough.js
 ```
 
 Builds the production web app and uses it at phone size: intro, Google sign-in, saving two places,
-planning a trip, sending a copy, inviting a friend to plan it live, and the public privacy and
-delete-account pages. It prints one line per step and the folder with a screenshot of each.
+planning a trip, sending a copy, inviting a friend to plan it live, turning a vault into a trip in one
+tap, and the public privacy and delete-account pages. It prints one line per step and the folder with a
+screenshot of each.
 `--skip-build` reuses the last build, `--shots <folder>` picks where screenshots go.
 
 Look at the screenshots, not only the "ok" lines: a step can pass on a screen that looks wrong.

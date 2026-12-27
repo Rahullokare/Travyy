@@ -21,9 +21,7 @@ import {
   TextField,
 } from '@/shared/ui';
 import { knownCities, useAppStore } from '@/store';
-import { suggestedDays } from '../planner';
-
-const MAX_DAYS = 14;
+import { MAX_DAYS, suggestedDays } from '../planner';
 
 /** `vaultId`: plan from one vault's spots only (custom or Liked) instead of everything saved. */
 export function NewTripScreen({ initialCity, vaultId }: { initialCity?: string; vaultId?: string }) {
@@ -67,7 +65,7 @@ export function NewTripScreen({ initialCity, vaultId }: { initialCity?: string; 
       placeIds: chosen.map((p) => p.id),
       days: dayCount,
     });
-    track('trip_created', { days: dayCount, stops: chosen.length });
+    track('trip_created', { days: dayCount, stops: chosen.length, from: 'form' });
     haptics.success();
     // Opened straight from a link, there's nothing underneath to dismiss to.
     if (router.canDismiss()) {
